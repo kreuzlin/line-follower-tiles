@@ -1,0 +1,65 @@
+{
+  "bambu_studio": "02.09.02.62",
+  "printer": "Bambu Lab X2D 0.4 nozzle",
+  "process": "0.20mm Standard @BBL X2D",
+  "filament": "Generic PLA @BBL X2D 0.4 nozzle",
+  "process_overrides": {
+    "top_shell_layers": "3",
+    "top_shell_thickness": "0",
+    "bottom_shell_layers": "2",
+    "bottom_shell_thickness": "0",
+    "wall_loops": "2",
+    "sparse_infill_density": "15%",
+    "enable_support": "0",
+    "brim_type": "no_brim",
+    "enable_prime_tower": "0",
+    "flush_into_infill": "0",
+    "flush_into_objects": "0",
+    "enable_wrapping_detection": "0",
+    "timelapse_type": "0"
+  },
+  "project_overrides": {
+    "curr_bed_type": "Textured PEI Plate",
+    "filament_colour": [
+      "#FFFFFF",
+      "#000000"
+    ],
+    "default_filament_colour": [
+      "",
+      ""
+    ],
+    "filament_map_mode": "Manual",
+    "filament_map": [
+      "1",
+      "1"
+    ],
+    "filament_nozzle_map": [
+      "1",
+      "1"
+    ]
+  },
+  "padded_to_two_filaments": [
+    "default_filament_colour",
+    "filament_colour",
+    "filament_is_mixed",
+    "filament_map",
+    "filament_map_2",
+    "filament_mixed_components",
+    "filament_mixed_gradient",
+    "filament_mixed_gradient_curve",
+    "filament_mixed_gradient_per_part",
+    "filament_mixed_gradient_range",
+    "filament_mixed_sublayer_ratios",
+    "filament_nozzle_map",
+    "filament_retract_length_toolchange",
+    "filament_retract_restart_extra_toolchange",
+    "filament_volume_map"
+  ],
+  "changed_vs_system": [
+    "bottom_shell_layers",
+    "brim_type",
+    "enable_prime_tower",
+    "top_shell_layers",
+    "top_shell_thickness"
+  ]
+}

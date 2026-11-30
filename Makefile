@@ -4,9 +4,9 @@
 PYTHON  ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 OUT     ?= out
 
-.PHONY: all export check 3mf publish inlay clean venv
+.PHONY: all export check 3mf check3mf publish inlay clean venv profile
 
-all: check 3mf
+all: check check3mf
 
 export:
 	scripts/export.sh -o $(OUT)
@@ -17,8 +17,15 @@ check: export
 3mf: export
 	$(PYTHON) scripts/make_3mf.py --out $(OUT)
 
-# Copy the print files to tiles/ - prerequisites make sure the check passed first.
-publish: check 3mf
+check3mf: 3mf
+	$(PYTHON) scripts/check_3mf.py --dir $(OUT)
+
+# Rebuild the embedded Bambu Studio project settings (macOS, Bambu Studio installed)
+profile:
+	$(PYTHON) scripts/make_print_profile.py
+
+# Copy the print files to tiles/ - prerequisites make sure the checks passed first.
+publish: check check3mf
 	rm -rf tiles && mkdir -p tiles
 	cp $(OUT)/overview.png tiles/
 	for d in $(OUT)/*/; do n=$$(basename $$d); [ -f $$d/$${n}_base.stl ] || continue; \
