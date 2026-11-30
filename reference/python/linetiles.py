@@ -393,14 +393,22 @@ def _extrude(geom, z0: float, z1: float):
 
 
 def build_tile(line_geom, scale_xy=SCALE_XY, thickness=THICK_UNITS * SCALE_Z,
-               line_depth=LINE_DEPTH_MM, tab_grow_mm=0.0):
-    """Returns (outline_mm, line_mm, base_mesh, line_mesh)."""
+               line_depth=LINE_DEPTH_MM, tab_grow_mm=0.0, raised=False):
+    """Returns (outline_mm, line_mm, base_mesh, line_mesh).
+    raised=False: line is an inlay, flush with the top surface (one colour
+                  change per inlay layer).
+    raised=True:  line sits on top of a plain plate, line_depth is its height
+                  (only one colour change per tile)."""
     import trimesh
     outline = tile_outline(tab_grow_mm)
     square = box(-HALF, -HALF, HALF, HALF)
     line = set_precision(line_geom.intersection(square).intersection(outline), 1e-5)
     outline_mm = affinity.scale(outline, scale_xy, scale_xy, origin=(0, 0))
     line_mm = affinity.scale(line, scale_xy, scale_xy, origin=(0, 0))
+    if raised:
+        base = _extrude(outline_mm, 0.0, thickness)
+        inlay = _extrude(line_mm, thickness, thickness + line_depth)
+        return outline_mm, line_mm, base, inlay
     z_split = thickness - line_depth
     lower = _extrude(outline_mm, 0.0, z_split)
     upper = _extrude(outline_mm.difference(line_mm), z_split, thickness)
@@ -533,7 +541,7 @@ def export(name: str, outdir: str, args) -> dict:
     for w in check_pattern(geom):
         print(f"WARNING {name}: {w}", file=sys.stderr)
     outline_mm, line_mm, base, inlay = build_tile(
-        geom, args.scale_xy, args.thickness, args.line_depth, args.tab_grow)
+        geom, args.scale_xy, args.thickness, args.line_depth, args.tab_grow, args.raised)
     os.makedirs(outdir, exist_ok=True)
     base.export(os.path.join(outdir, f"{name}_base.stl"))
     inlay.export(os.path.join(outdir, f"{name}_line.stl"))
@@ -559,7 +567,7 @@ def overview(names, path, args):
         ax.axis("off")
     for ax, name in zip(np.ravel(axes), names):
         fn, _ = PATTERNS[name]
-        o, l, _, _ = build_tile(fn(), args.scale_xy, args.thickness, args.line_depth, args.tab_grow)
+        o, l, _, _ = build_tile(fn(), args.scale_xy, args.thickness, args.line_depth, args.tab_grow, args.raised)
         draw_preview(ax, o, l, name)
     fig.tight_layout()
     fig.savefig(path, dpi=110)
@@ -575,7 +583,11 @@ def main(argv=None):
     ap.add_argument("--thickness", type=float, default=THICK_UNITS * SCALE_Z,
                     help="tile thickness in mm (default 3.9 = 130%% of 3)")
     ap.add_argument("--line-depth", type=float, default=LINE_DEPTH_MM,
-                    help="depth of the coloured line inlay in mm (default 0.6)")
+                    help="depth of the coloured line inlay in mm (default 0.6); "
+                         "with --raised the height of the line on top of the plate")
+    ap.add_argument("--raised", action="store_true",
+                    help="put the line on top of the plate instead of inlaying it: "
+                         "white is printed first, then one change to black")
     ap.add_argument("--tab-grow", type=float, default=0.0,
                     help="grow puzzle tabs by this many mm (+ tighter, - looser; default 0 = original)")
     ap.add_argument("--overview", default="overview.png", help="overview image file name ('' to skip)")

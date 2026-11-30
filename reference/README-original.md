@@ -43,5 +43,17 @@ the coordinates (tile units, 1 unit = 4.8 mm), the Turtle helper and the design 
 The script warns when a line runs into a puzzle slot, leaves the tile outside an edge
 centre, or bends tighter than radius 4.5 units.
 
+### Raised line (one colour change per tile)
+
+```
+python3 linetiles.py --raised --line-depth 0.4 -o tiles_raised
+```
+
+The plate is printed completely in white (3.9 mm), then the printer changes to black once
+and prints the line on top (0.4 mm = 2 layers at 0.2 mm). Much faster on a single nozzle,
+but the line stands 0.4 mm proud of the surface (electrical tape is about 0.15 mm).
+Keep `--line-depth` a multiple of the layer height (e.g. 0.56 for 0.28 mm layers).
+The folder `tiles_raised` contains this variant.
+
 `--tab-grow` changes the puzzle fit: the original has 0.48 mm play per side after
 scaling. Leave it at 0 if tiles printed from the original files must fit too.

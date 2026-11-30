@@ -6,3 +6,4 @@ __pycache__/
 # Original model files: rights unclear, never commit (see docs/adr/0001)
 Puzzle_Straight.stl
 Puzzle_Turn.stl
+_incoming/
