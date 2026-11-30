@@ -36,9 +36,25 @@ Connectors are drawn for the north edge (y+). The other three edges are rotation
 
 ## Heights: whole layers
 
-Plate and line are whole numbers of layers (ADR 0009). The model takes `plate_layers` and
-`line_layers`, not millimetres, so the slicer never has to print white and black in the
-same layer: in raised mode there is exactly one colour change, between layer 19 and 20.
+Plate and line are whole numbers of layers (ADR 0009). The model takes layer counts,
+not millimetres:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `layer_height` | 0.2 mm | layer height of the print profile |
+| `plate_layers` | 19 | plate 0 .. 3.8 mm |
+| `line_inlay_layers` | 1 | line layers in a pocket in the top plate layers |
+| `line_raised_layers` | 1 | line layers above the plate |
+
+Default (ADR 0011): the line is 3.6 .. 4.0 mm. The plate has a pocket in the shape of
+the line in its top layer (3.6 .. 3.8 mm); the line fills it and stands 0.2 mm above the
+plate. Layers 1 .. 18 are white, layer 19 is white around the pocket and black in it,
+layer 20 is black: one colour change, in layer 19, white first (the 3MFs fix this
+order, see docs/printing.md).
+
+Variants: `0 / 2` = line on top (3.8 .. 4.2 mm, ADR 0003), `2 / 0` = flush line
+(3.4 .. 3.8 mm). Each inlaid layer beyond the first adds two colour changes (the next
+layer starts white again); the model warns when `line_inlay_layers > 1`.
 If you change `layer_height`, adjust `plate_layers` (e.g. 0.28 mm: 14 layers = 3.92 mm).
 
 ## Export scale
@@ -47,8 +63,9 @@ If you change `layer_height`, adjust `plate_layers` (e.g. 0.28 mm: 14 layers = 3
 |---|---|---|
 | x/y | 4.8 mm per unit (480 %) | tile 218.88 x 218.88 mm, grid 192 mm, line 28.8 mm |
 | Plate | `plate_layers * layer_height` = 19 x 0.2 = **3.8 mm** (original: 3 units x 130 % = 3.9 mm, ADR 0009) | z 0 .. 3.8 mm |
-| Line | `line_layers * layer_height` = 2 x 0.2 = 0.4 mm | raised: z 3.8 .. 4.2 mm, inlay: z 3.4 .. 3.8 mm |
-| Total height | raised | 4.2 mm (21 layers) |
+| Pocket | `line_inlay_layers * layer_height` = 1 x 0.2 mm, outline of the line | z 3.6 .. 3.8 mm |
+| Line | `(line_inlay_layers + line_raised_layers) * layer_height` = 2 x 0.2 = 0.4 mm | z 3.6 .. 4.0 mm |
+| Total height | plate + raised part | 4.0 mm (20 layers) |
 | Play | 0.1 units | 0.48 mm between two tiles |
 
 ## Curve resolution
@@ -64,4 +81,5 @@ outline vs. specification 0.0000 mm, outline vs. reference 0.0029 mm (the refere
 uses 64 segments for the body corners), line vs. reference ≤ 0.0043 mm.
 The reference tiles keep the original 3.9 mm plate, so only the x/y footprint is compared
 with them; heights are checked against this specification, including that every height
-is a whole number of layers.
+is a whole number of layers, that the pocket is exactly the line footprint and no deeper,
+and that base and line do not overlap.

@@ -28,19 +28,22 @@ Every `tiles/<name>/<name>.3mf` is a Bambu Studio project with
   both off in the project (`enable_wrapping_detection = 0`, `timelapse_type = 0`).
   Moving the tile and the tower apart was not needed (and would hardly fit).
 - **Flush into infill/objects off.** Bambu Studio only flushes into infill when a prime
-  tower is enabled, and with the raised line the colour change happens above the plate,
-  where there is no infill left to flush into.
+  tower is enabled, and the colour change happens in the top plate layer (ADR 0011;
+  before: above the plate), a solid top shell layer without sparse infill.
 - Generic PLA rather than Bambu PLA Basic (the X2D's default filament): it fits any
   brand, which matters for the recommended matte black. Change `FILAMENT` in
   `make_print_profile.py` and `check_3mf.py` to switch.
-- `scripts/check_3mf.py` checks the embedded values, parts, filament map, layer grid and
-  placement on every build (also in CI).
+- Plate setting "Other layers filament sequence" = Customize, layers 2 .. end: filament
+  1, then 2 (added with ADR 0011, so the top plate layer ends with the black line).
+- `scripts/check_3mf.py` checks the embedded values, parts, filament map, filament
+  order, layer grid and placement on every build (also in CI).
 
 ## Consequences
 - Open the 3MF, slice, print. The STL import with manual settings is only a fallback.
 - The settings are tied to Bambu Studio 02.09.02.62 profiles; after a Bambu Studio
   update `make profile` rebuilds them (macOS with Bambu Studio only).
 - Verified with the Bambu Studio CLI: the project loads and re-exports with all 636 keys
-  unchanged, parts / extruders / plate filament map are kept, slicing reaches 21 layers.
+  unchanged, parts / extruders / plate filament map (and since ADR 0011 the filament
+  order) are kept, slicing reached 21 layers (before ADR 0011).
   The CLI cannot finish slicing X2D projects (error -100 at the per-extruder nozzle
   volume step, also with one filament), so the GUI check is open in [#10](https://github.com/kreuzlin/line-follower-tiles/issues/10).

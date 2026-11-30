@@ -1,6 +1,9 @@
 # 0003 Raised line in 2 layers (0.4 mm) instead of a flush inlay
 
-Status: Accepted (2026-11-30), to be confirmed by test prints ([#2](https://github.com/kreuzlin/line-follower-tiles/issues/2), [#3](https://github.com/kreuzlin/line-follower-tiles/issues/3))
+Status: Superseded by [ADR 0011](0011-line-half-inlaid.md) (2026-11-30). Was: Accepted (2026-11-30).
+
+The raised line is still available as `line_inlay_layers = 0`, `line_raised_layers = 2`;
+`line_mode` and `line_layers` no longer exist.
 
 ## Context
 The first Python version sank the line 0.6 mm into the plate (flush inlay). Then every

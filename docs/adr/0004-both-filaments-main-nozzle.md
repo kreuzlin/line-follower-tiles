@@ -13,8 +13,8 @@ themselves (filament map mode "Manual", both filaments on extruder 1). For the S
 fallback it is set by hand with the filament grouping "Custom Mode" (docs/printing.md).
 
 ## Consequences
-- Purge waste and time at every colour change. With the raised line (ADR 0003) that is
-  one change per tile.
+- Purge waste and time at every colour change. With the half-inlaid line (ADR 0011,
+  before: the raised line, ADR 0003) that is one change per tile.
 - No nozzle offset calibration issues between white and black; the auxiliary nozzle
   stays free.
 - No prime tower is needed: the purge goes to the waste chute (ADR 0010).

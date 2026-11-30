@@ -11,8 +11,9 @@ slicer showed 4.20 mm as the top layer instead of 4.30 mm).
 
 ## Decision
 - Plate and line are whole numbers of layers. The model takes the plate thickness in
-  layers: `plate_layers = 19` (3.8 mm at 0.2 mm), like the line (`line_layers = 2`).
-  Total height 4.2 mm.
+  layers: `plate_layers = 19` (3.8 mm at 0.2 mm), like the line (`line_layers = 2`;
+  since ADR 0011 `line_inlay_layers` / `line_raised_layers`). Total height 4.2 mm
+  (since ADR 0011: 4.0 mm).
 - Layers instead of a millimetre value with an `assert`: the thickness is a multiple of
   the layer height by construction, the Customizer offers an integer slider, and the
   echo shows the resulting millimetres. The model still asserts that the layer counts
@@ -23,7 +24,8 @@ slicer showed 4.20 mm as the top layer instead of 4.30 mm).
   embedded settings.
 
 ## Consequences
-- Exactly one colour change per tile, between layer 19 (white) and 20 (black).
+- Exactly one colour change per tile, between layer 19 (white) and 20 (black); since
+  ADR 0011 inside layer 19 (white, then black in the pocket).
 - New tiles are 0.1 mm thinner than tiles printed from the original STLs. At the joint
   that is a 0.1 mm step, below the 0.4 mm of the raised line itself; negligible for the
   robots and for the puzzle fit (x/y unchanged).

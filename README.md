@@ -14,10 +14,10 @@ printed from those, and come with 17 line patterns. New patterns take a few line
 | Tile (incl. tabs) | 218.88 x 218.88 mm |
 | Grid pitch | 192 mm |
 | Plate | 3.8 mm (19 layers of 0.2 mm), white |
-| Line | 28.8 mm wide, black, **0.4 mm raised** (2 layers at 0.2 mm), total height 4.2 mm |
+| Line | 28.8 mm wide, black, 2 layers (0.4 mm): **1 layer inlaid** in the plate, **1 layer (0.2 mm) raised**; total height 4.0 mm |
 | Play between tiles | 0.48 mm |
 
-The line always leaves a tile at an edge centre, at a right angle, so every tile fits
+One colour change per tile (ADR 0011). The line always leaves a tile at an edge centre, at a right angle, so every tile fits
 every other tile in any rotation.
 
 ## Quick start: print a tile
@@ -63,7 +63,8 @@ Requirements: OpenSCAD 2025 or newer with the Manifold backend (macOS:
 make venv        # Python packages into .venv
 make             # export all tiles to out/, check, build and check 3MFs
 make publish     # same, then copy to tiles/ (only if the check passes)
-make inlay       # flush-inlay variant into out/inlay
+make raised      # variant: line fully on top (0.4 mm step) into out/raised
+make inlay       # variant: flush line into out/inlay
 make profile     # rebuild profiles/ from Bambu Studio (macOS, Bambu Studio installed)
 ```
 
@@ -72,6 +73,7 @@ Single tile, other parameters:
 ```sh
 scripts/export.sh curve wave
 OPENSCAD_ARGS="-D tab_grow=0.1" scripts/export.sh -o out/tight
+OPENSCAD_ARGS="-D line_inlay_layers=0 -D line_raised_layers=2" scripts/export.sh -o out/raised
 openscad -D 'pattern="loop"' -D 'part="line"' -o loop_line.stl scad/line_follower_tile.scad
 ```
 

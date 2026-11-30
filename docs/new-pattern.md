@@ -55,12 +55,18 @@ The turtle starts at a port and heads **into** the tile.
 
    A new pattern has no reference tile, so the check reports `WARN` ("no reference tile,
    reference comparison skipped") and checks everything else: watertight, sizes and
-   heights, outline against the specification, design rules, overlap. `ERROR` lines
+   heights (plate 0 .. 3.8 mm, pocket 3.6 .. 3.8 mm in the shape of the line, line
+   3.6 .. 4.0 mm), outline against the specification, design rules, overlap. `ERROR` lines
    must be fixed. (If the new tile should be part of the published set, add the same
    pattern to `reference/python/linetiles.py` in a separate, reviewed change and
    regenerate its reference tiles.)
 
 4. Look at `out/jog_left/jog_left.png`.
+
+   For a published tile, `make publish` also builds and checks the 3MF. To try the line
+   fully on top or flush, pass the layer counts, e.g.
+   `OPENSCAD_ARGS="-D line_inlay_layers=0 -D line_raised_layers=2" scripts/export.sh jog_left`
+   and `check_tiles.py --inlay-layers 0 --raised-layers 2 jog_left`.
 
 OpenSCAD prints `WARNING: arc radius ... < 4.5` for arcs that are too tight.
 

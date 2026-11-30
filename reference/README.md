@@ -17,11 +17,13 @@ and `overview.png`, all already scaled (x/y 4.8, plate 3.9 mm). The current mode
 
 `check_tiles.py` compares the OpenSCAD output against these files:
 
-* raised mode (default): outline and line footprint (x/y) against `tiles-raised/`
-* inlay mode (`--mode inlay`): outline and line footprint (x/y) against `tiles-inlay/`
+* default (line 1 layer inlaid, 1 raised) and any variant with raised layers: outline
+  and line footprint (x/y) against `tiles-raised/`
+* flush line (`--raised-layers 0`): outline and line footprint (x/y) against `tiles-inlay/`
 
 Heights are not compared with the reference (it has the original 3.9 mm plate); they are
-checked against the specification (plate 19 x 0.2 = 3.8 mm, line 2 layers).
+checked against the specification (plate 19 x 0.2 = 3.8 mm, line 2 layers at
+3.6 .. 4.0 mm, ADR 0011).
 
 The original `Puzzle_Straight.stl` / `Puzzle_Turn.stl` are intentionally **not** in this
 repository: their license is unclear (see ADR 0001 and the license issue).

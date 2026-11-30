@@ -6,7 +6,7 @@ Format: Context, Decision, Consequences, Status. Numbered in order of creation.
 |---|---|
 | [0001](0001-rebuild-geometry-parametrically.md) | Rebuild the tile geometry parametrically instead of reusing the original STLs |
 | [0002](0002-line-as-separate-body.md) | Line as a separate body instead of the 0.013 mm step |
-| [0003](0003-raised-line-two-layers.md) | Raised line in 2 layers (0.4 mm) instead of a flush inlay |
+| [0003](0003-raised-line-two-layers.md) | Raised line in 2 layers (0.4 mm) instead of a flush inlay (superseded by 0011) |
 | [0004](0004-both-filaments-main-nozzle.md) | Both filaments on the main nozzle |
 | [0005](0005-default-fit-like-original.md) | Default fit exactly like the original (tab_grow = 0) |
 | [0006](0006-openscad-primary-python-reference.md) | OpenSCAD as the primary source, Python generator as reference and checker |
@@ -14,3 +14,4 @@ Format: Context, Decision, Consequences, Status. Numbered in order of creation.
 | [0008](0008-print-files-in-repo.md) | Print files are committed, only after the check passes |
 | [0009](0009-plate-thickness-whole-layers.md) | Plate thickness 3.8 mm, in whole layers |
 | [0010](0010-print-ready-3mf-projects.md) | Print-ready 3MF projects with embedded Bambu Studio settings, prime tower off |
+| [0011](0011-line-half-inlaid.md) | Line half inlaid: 1 layer in the plate, 1 layer raised |
