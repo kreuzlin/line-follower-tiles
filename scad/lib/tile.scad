@@ -1,0 +1,37 @@
+// tile.scad - 2D and 3D tile parts in mm, built from a pattern name.
+// All parameters are explicit so the modules can be reused (e.g. overview.scad).
+
+include <../patterns.scad>
+
+// Line inside the tile (tile units): clipped to the square body (straight ends
+// at the edges) and to the outline (never inside a slot).
+module tile_line_2d(pattern, grow = 0, arc_step = ARC_STEP) {
+    intersection() {
+        square(2 * HALF, center = true);
+        tile_outline_2d(grow);
+        union() for (p = pattern_primitives(pattern))
+            if (p[0] == "path") stroke_2d(p[1], LINE_W, arc_step); else primitive_2d(p);
+    }
+}
+
+// Plate. raised: plain plate. inlay: plate with a pocket of depth line_h for the line.
+module tile_base_3d(pattern, line_mode, plate_t, line_h, scale_xy, tab_grow, arc_step) {
+    g = tab_grow / scale_xy;
+    if (line_mode == "raised") {
+        linear_extrude(plate_t) scale([scale_xy, scale_xy]) tile_outline_2d(g);
+    } else {
+        z = plate_t - line_h;
+        union() {
+            linear_extrude(z) scale([scale_xy, scale_xy]) tile_outline_2d(g);
+            translate([0, 0, z]) linear_extrude(line_h) scale([scale_xy, scale_xy])
+                difference() { tile_outline_2d(g); tile_line_2d(pattern, g, arc_step); }
+        }
+    }
+}
+
+// Line body: on top of the plate (raised) or filling the pocket (inlay).
+module tile_line_3d(pattern, line_mode, plate_t, line_h, scale_xy, tab_grow, arc_step) {
+    z = line_mode == "raised" ? plate_t : plate_t - line_h;
+    translate([0, 0, z]) linear_extrude(line_h) scale([scale_xy, scale_xy])
+        tile_line_2d(pattern, tab_grow / scale_xy, arc_step);
+}
