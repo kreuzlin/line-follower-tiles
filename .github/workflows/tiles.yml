@@ -1,0 +1,65 @@
+name: tiles
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  export-and-check:
+    runs-on: ubuntu-24.04
+    env:
+      OPENSCAD_VERSION: 2026.11-RC0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth fonts-liberation \
+            libgl1 libegl1 libopengl0 libglu1-mesa libfontconfig1 libxkbcommon0 libdbus-1-3
+
+      - name: Install OpenSCAD ${{ env.OPENSCAD_VERSION }} (AppImage, Manifold backend)
+        run: |
+          base=https://github.com/openscad/openscad/releases/download/openscad-$OPENSCAD_VERSION
+          file=OpenSCAD-$OPENSCAD_VERSION-x86_64.AppImage
+          curl -fsSL -o "$file" "$base/$file"
+          curl -fsSL -o "$file.sha256" "$base/$file.sha256"
+          sha256sum -c "$file.sha256"
+          chmod +x "$file"
+          ./"$file" --appimage-extract >/dev/null
+          echo "OPENSCAD=$PWD/squashfs-root/AppRun" >> "$GITHUB_ENV"
+
+      - name: OpenSCAD version
+        run: $OPENSCAD --version
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+
+      - name: Export all tiles (raised)
+        run: scripts/export.sh -o out
+
+      - name: Check tiles against spec, reference and design rules
+        run: python scripts/check_tiles.py --out out
+
+      - name: Build 3MFs
+        run: python scripts/make_3mf.py --out out
+
+      - name: Export and check inlay variant (0.6 mm, like the reference)
+        run: |
+          OPENSCAD_ARGS="-D line_layers=3" scripts/export.sh -o out/inlay -m inlay --no-png
+          python scripts/check_tiles.py --out out/inlay --mode inlay --line-height 0.6
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tiles-out
+          path: |
+            out/**/*.png
+            out/**/check_report.json
+            out/**/*.log
+          retention-days: 14
