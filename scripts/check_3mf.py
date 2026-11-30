@@ -12,10 +12,12 @@ For every DIR/<name>/<name>.3mf:
     (extruder 1 = direct drive, full bed), prime tower off, Textured PEI plate
   * every per-filament list has exactly two entries
   * model_settings.config: one object, parts "base" (filament 1) and
-    "line" (filament 2), plate with filament_map_mode Manual and maps "1 1"
+    "line" (filament 2), plate with filament_map_mode Manual and maps "1 1",
+    and the custom filament order for layers 2 .. end: filament 1, then 2
+    (the top plate layer prints white, then the black line; ADR 0011)
   * geometry: plate and line are whole layers of layer_height (plate 19 x
-    0.2 = 3.8 mm, line 2 x 0.2 mm, top 4.2 mm), placed fully inside the
-    printable area of the main nozzle
+    0.2 = 0 .. 3.8 mm, line 1 layer inlaid + 1 raised = 3.6 .. 4.0 mm),
+    placed fully inside the printable area of the main nozzle
 """
 from __future__ import annotations
 
@@ -60,7 +62,8 @@ EXPECTED = {
     "enable_support": "0",
     "brim_type": "no_brim",
 }
-PLATE_LAYERS, LINE_LAYERS = 19, 2
+PLATE_LAYERS, INLAY_LAYERS, RAISED_LAYERS = 19, 1, 1
+PLATE_SEQUENCE = {"other_layers_print_sequence": "2 2147483646 1 2", "other_layers_print_sequence_nums": "1"}
 REQUIRED_FILES = ["3D/3dmodel.model", "3D/Objects/object_1.model", "Metadata/model_settings.config",
                   "Metadata/project_settings.config", "Metadata/slice_info.config", "[Content_Types].xml"]
 # per-filament lists that legitimately have another length
@@ -119,6 +122,9 @@ def check(path: Path):
         plate = {m.get("key"): m.get("value") for m in ms.find("plate").findall("metadata")}
         if plate.get("filament_map_mode") != "Manual" or plate.get("filament_maps") != "1 1":
             errs.append(f"plate filament map {plate.get('filament_map_mode')!r} {plate.get('filament_maps')!r}")
+        for k, want in PLATE_SEQUENCE.items():
+            if plate.get(k) != want:
+                errs.append(f"plate {k} = {plate.get(k)!r}, expected {want!r}")
         app = re.search(rb'name="Application">([^<]+)<', z.read("3D/3dmodel.model"))
         if not app or app.group(1).decode() != f"BambuStudio-{cfg.get('version')}":
             errs.append(f"Application {app and app.group(1)!r} does not match settings version {cfg.get('version')}")
@@ -132,13 +138,17 @@ def check(path: Path):
             errs.append("meshes 1 (base) and 2 (line) not found")
             return errs, info
         bz, lz = base[:, 2], line[:, 2]
-        info = dict(plate_mm=round(float(bz.max()), 3), top_mm=round(float(lz.max()), 3),
-                    plate_layers=round(float(bz.max()) / lh, 3), line_layers=round(float(np.ptp(lz)) / lh, 3))
-        if abs(bz.min()) > 1e-3 or abs(bz.max() - PLATE_LAYERS * lh) > 1e-3:
-            errs.append(f"plate z {bz.min():.3f}..{bz.max():.3f}, expected 0..{PLATE_LAYERS * lh:.2f}")
-        if abs(lz.min() - PLATE_LAYERS * lh) > 1e-3 or abs(lz.max() - (PLATE_LAYERS + LINE_LAYERS) * lh) > 1e-3:
-            errs.append(f"line z {lz.min():.3f}..{lz.max():.3f}, expected "
-                        f"{PLATE_LAYERS * lh:.2f}..{(PLATE_LAYERS + LINE_LAYERS) * lh:.2f}")
+        plate_z, line_z = (0.0, PLATE_LAYERS * lh), ((PLATE_LAYERS - INLAY_LAYERS) * lh, (PLATE_LAYERS + RAISED_LAYERS) * lh)
+        info = dict(base_z=[round(float(bz.min()), 3), round(float(bz.max()), 3)],
+                    line_z=[round(float(lz.min()), 3), round(float(lz.max()), 3)],
+                    layers=f"{bz.max() / lh:g} / {(lz.max() - lz.min()) / lh:g}")
+        if abs(bz.min() - plate_z[0]) > 1e-3 or abs(bz.max() - plate_z[1]) > 1e-3:
+            errs.append(f"plate z {bz.min():.3f}..{bz.max():.3f}, expected {plate_z[0]:.2f}..{plate_z[1]:.2f}")
+        if abs(lz.min() - line_z[0]) > 1e-3 or abs(lz.max() - line_z[1]) > 1e-3:
+            errs.append(f"line z {lz.min():.3f}..{lz.max():.3f}, expected {line_z[0]:.2f}..{line_z[1]:.2f}")
+        # pocket: the base has vertices at the bottom of the pocket (3.6 mm)
+        if INLAY_LAYERS and not np.any(np.abs(bz - line_z[0]) < 1e-3):
+            errs.append(f"no pocket in the base at {line_z[0]:.2f} mm")
         allz = np.unique(np.round(np.concatenate([bz, lz]), 4))
         if any(abs(v / lh - round(v / lh)) > 1e-3 for v in allz):
             errs.append("heights not on the layer grid")
@@ -164,15 +174,15 @@ def main(argv=None):
         print(f"no 3MFs in {d}", file=sys.stderr)
         return 1
     failed = 0
-    print(f"{'tile':13s} {'status':6s} plate   top    layers   bbox on plate (mm)")
+    print(f"{'tile':13s} {'status':6s} base z        line z        layers   bbox on plate (mm)")
     for n in names:
         errs, info = check(d / n / f"{n}.3mf")
         failed += bool(errs)
-        print(f"{n:13s} {'FAIL' if errs else 'PASS':6s} {info.get('plate_mm', 0):5.2f} {info.get('top_mm', 0):5.2f}"
-              f"  {info.get('plate_layers', 0):g}+{info.get('line_layers', 0):g}  {info.get('bbox_mm')}")
+        print(f"{n:13s} {'FAIL' if errs else 'PASS':6s} {str(info.get('base_z')):13s} {str(info.get('line_z')):13s} "
+              f"{info.get('layers', ''):8s} {info.get('bbox_mm')}")
         for e in errs:
             print(f"    ERROR {e}")
-    print(f"{len(names) - failed}/{len(names)} 3MFs pass ({len(EXPECTED)} settings checked per file)")
+    print(f"{len(names) - failed}/{len(names)} 3MFs pass ({len(EXPECTED)} project settings + {len(PLATE_SEQUENCE) + 2} plate settings checked per file)")
     return 1 if failed else 0
 
 

@@ -12,7 +12,10 @@ Each OUT/<name>/<name>.3mf holds:
     Bambu Lab X2D (profiles/x2d_generic_pla.project_settings.json, built by
     scripts/make_print_profile.py from the Bambu Studio system profiles)
   * plate settings: filament map mode "Manual", both filaments on extruder 1
-    (main nozzle), so Bambu Studio does not regroup them
+    (main nozzle), so Bambu Studio does not regroup them; "Other layers
+    filament sequence" customised to filament 1, then 2 from layer 2 to the
+    end, so the top plate layer prints white first and the black line last
+    (ADR 0011)
 Opening the file in Bambu Studio is enough to slice and print.
 """
 import argparse
@@ -29,6 +32,11 @@ import trimesh
 ROOT = Path(__file__).resolve().parent.parent
 PROFILE = ROOT / "profiles" / "x2d_generic_pla.project_settings.json"
 PLATE_CENTRE = (128.0, 128.0)
+# Plate setting "Other layers filament sequence" = Customize: one range, layers 2 .. end
+# (2147483646 = INT_MAX - 1, the value Bambu Studio's plate dialog writes for "End"),
+# filament 1 (white) before filament 2 (black). Layout: begin end filament... per range.
+OTHER_LAYERS_SEQUENCE = [2, 2147483646, 1, 2]
+OTHER_LAYERS_SEQUENCE_NUMS = 1
 
 
 def load_reference():
@@ -67,6 +75,8 @@ def model_settings(name, cfg, base_faces, line_faces):
     <metadata key="plater_id" value="1"/>
     <metadata key="plater_name" value=""/>
     <metadata key="locked" value="false"/>
+    <metadata key="other_layers_print_sequence" value="{" ".join(map(str, OTHER_LAYERS_SEQUENCE))}"/>
+    <metadata key="other_layers_print_sequence_nums" value="{OTHER_LAYERS_SEQUENCE_NUMS}"/>
     <metadata key="filament_map_mode" value="{cfg["filament_map_mode"]}"/>
     <metadata key="filament_maps" value="{maps}"/>
     <metadata key="gcode_file" value=""/>
