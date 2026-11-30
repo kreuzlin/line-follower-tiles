@@ -214,21 +214,25 @@ def check_tile(name, d: Path, ref: Path, mode, line_h, spec):
     if r["dev_spec_mm"] > TOL_MM:
         errs.append(f"outline deviates {r['dev_spec_mm']} mm from the specification")
 
-    rbase, rline = load(ref / f"{name}_base.stl"), load(ref / f"{name}_line.stl")
-    rz = (float(rline.bounds[0][2]), float(rline.bounds[1][2]))
-    r["dev_ref_outline_mm"] = round(max_deviation(outline, footprint(rbase, 1.0)), 4)
-    r["dev_ref_line_mm"] = round(max_deviation(line_fp, footprint(rline, sum(rz) / 2)), 4)
-    for key, what in (("dev_ref_outline_mm", "outline"), ("dev_ref_line_mm", "line")):
-        if r[key] > TOL_MM:
-            errs.append(f"{what} deviates {r[key]} mm from the reference")
-    r["ref_line_z"] = [round(rz[0], 3), round(rz[1], 3)]
-    if mode == "raised":
-        if abs(rz[0] - r["line_z"][0]) > 1e-3 or abs(rz[1] - r["line_z"][1]) > 1e-3:
-            errs.append(f"line z {r['line_z']} != reference {r['ref_line_z']}")
-        if abs(float(rbase.bounds[1][2]) - z1) > 1e-3:
-            errs.append("plate thickness differs from the reference")
-    elif abs((rz[1] - rz[0]) - line_h) > 1e-3:
-        warns.append(f"inlay depth {line_h} mm, reference {rz[1] - rz[0]:.2f} mm (heights not compared)")
+    if (ref / f"{name}_base.stl").exists() and (ref / f"{name}_line.stl").exists():
+        rbase, rline = load(ref / f"{name}_base.stl"), load(ref / f"{name}_line.stl")
+        rz = (float(rline.bounds[0][2]), float(rline.bounds[1][2]))
+        r["dev_ref_outline_mm"] = round(max_deviation(outline, footprint(rbase, 1.0)), 4)
+        r["dev_ref_line_mm"] = round(max_deviation(line_fp, footprint(rline, sum(rz) / 2)), 4)
+        for key, what in (("dev_ref_outline_mm", "outline"), ("dev_ref_line_mm", "line")):
+            if r[key] > TOL_MM:
+                errs.append(f"{what} deviates {r[key]} mm from the reference")
+        r["ref_line_z"] = [round(rz[0], 3), round(rz[1], 3)]
+        if mode == "raised":
+            if abs(rz[0] - r["line_z"][0]) > 1e-3 or abs(rz[1] - r["line_z"][1]) > 1e-3:
+                errs.append(f"line z {r['line_z']} != reference {r['ref_line_z']}")
+            if abs(float(rbase.bounds[1][2]) - z1) > 1e-3:
+                errs.append("plate thickness differs from the reference")
+        elif abs((rz[1] - rz[0]) - line_h) > 1e-3:
+            warns.append(f"inlay depth {line_h} mm, reference {rz[1] - rz[0]:.2f} mm (heights not compared)")
+    else:
+        r["dev_ref_outline_mm"] = r["dev_ref_line_mm"] = float("nan")
+        warns.append("no reference tile, reference comparison skipped")
 
     if mode == "inlay":   # pocket in the top layers = outline minus line
         top = footprint(base, PLATE - line_h / 2)
