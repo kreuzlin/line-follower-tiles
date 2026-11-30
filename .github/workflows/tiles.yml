@@ -46,13 +46,19 @@ jobs:
       - name: Check tiles against spec, reference and design rules
         run: python scripts/check_tiles.py --out out
 
-      - name: Build 3MFs
+      - name: Build 3MFs with embedded print settings
         run: python scripts/make_3mf.py --out out
+
+      - name: Check embedded print settings (fresh export)
+        run: python scripts/check_3mf.py --dir out
+
+      - name: Check embedded print settings (committed tiles/)
+        run: python scripts/check_3mf.py --dir tiles
 
       - name: Export and check inlay variant (0.6 mm, like the reference)
         run: |
           OPENSCAD_ARGS="-D line_layers=3" scripts/export.sh -o out/inlay -m inlay --no-png
-          python scripts/check_tiles.py --out out/inlay --mode inlay --line-height 0.6
+          python scripts/check_tiles.py --out out/inlay --mode inlay --line-layers 3
 
       - uses: actions/upload-artifact@v4
         if: always()
