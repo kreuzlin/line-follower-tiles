@@ -14,24 +14,22 @@ module tile_line_2d(pattern, grow = 0, arc_step = ARC_STEP) {
     }
 }
 
-// Plate. raised: plain plate. inlay: plate with a pocket of depth line_h for the line.
-module tile_base_3d(pattern, line_mode, plate_t, line_h, scale_xy, tab_grow, arc_step) {
+// Plate of thickness plate_t. With inlay_h > 0 the top inlay_h of the plate has a
+// pocket in the shape of the line (the line fills it); below that the plate is solid.
+module tile_base_3d(pattern, plate_t, inlay_h, scale_xy, tab_grow, arc_step) {
     g = tab_grow / scale_xy;
-    if (line_mode == "raised") {
-        linear_extrude(plate_t) scale([scale_xy, scale_xy]) tile_outline_2d(g);
-    } else {
-        z = plate_t - line_h;
-        union() {
-            linear_extrude(z) scale([scale_xy, scale_xy]) tile_outline_2d(g);
-            translate([0, 0, z]) linear_extrude(line_h) scale([scale_xy, scale_xy])
-                difference() { tile_outline_2d(g); tile_line_2d(pattern, g, arc_step); }
-        }
+    z = plate_t - inlay_h;
+    union() {
+        linear_extrude(z) scale([scale_xy, scale_xy]) tile_outline_2d(g);
+        if (inlay_h > 0) translate([0, 0, z]) linear_extrude(inlay_h) scale([scale_xy, scale_xy])
+            difference() { tile_outline_2d(g); tile_line_2d(pattern, g, arc_step); }
     }
 }
 
-// Line body: on top of the plate (raised) or filling the pocket (inlay).
-module tile_line_3d(pattern, line_mode, plate_t, line_h, scale_xy, tab_grow, arc_step) {
-    z = line_mode == "raised" ? plate_t : plate_t - line_h;
-    translate([0, 0, z]) linear_extrude(line_h) scale([scale_xy, scale_xy])
+// Line body from plate_t - inlay_h (bottom of the pocket) to plate_t + raised_h.
+// Base and line touch but do not overlap; together they are the plate plus the
+// raised part of the line.
+module tile_line_3d(pattern, plate_t, inlay_h, raised_h, scale_xy, tab_grow, arc_step) {
+    translate([0, 0, plate_t - inlay_h]) linear_extrude(inlay_h + raised_h) scale([scale_xy, scale_xy])
         tile_line_2d(pattern, tab_grow / scale_xy, arc_step);
 }

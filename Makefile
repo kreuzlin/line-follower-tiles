@@ -1,10 +1,12 @@
 # Build pipeline:  make            export + check + 3mf into out/
 #                  make publish    same, then copy to tiles/ (only if the check passes)
-#                  make inlay      inlay variant into out/inlay (not published)
+#                  make raised     variant: line fully on top (0 inlaid / 2 raised) into out/raised
+#                  make inlay      variant: line flush (2 inlaid / 0 raised) into out/inlay
+#                  (variants are checked, not published; the 3MF settings are made for the default)
 PYTHON  ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 OUT     ?= out
 
-.PHONY: all export check 3mf check3mf publish inlay clean venv profile
+.PHONY: all export check 3mf check3mf publish raised inlay clean venv profile
 
 all: check check3mf
 
@@ -32,9 +34,13 @@ publish: check check3mf
 	  mkdir -p tiles/$$n; cp $$d/$${n}_base.stl $$d/$${n}_line.stl $$d/$$n.3mf $$d/$$n.png tiles/$$n/; done
 	@echo "tiles/ updated"
 
+raised:
+	OPENSCAD_ARGS="-D line_inlay_layers=0 -D line_raised_layers=2" scripts/export.sh -o $(OUT)/raised
+	$(PYTHON) scripts/check_tiles.py --out $(OUT)/raised --inlay-layers 0 --raised-layers 2
+
 inlay:
-	scripts/export.sh -o $(OUT)/inlay -m inlay
-	$(PYTHON) scripts/check_tiles.py --out $(OUT)/inlay --mode inlay
+	OPENSCAD_ARGS="-D line_inlay_layers=2 -D line_raised_layers=0" scripts/export.sh -o $(OUT)/inlay
+	$(PYTHON) scripts/check_tiles.py --out $(OUT)/inlay --inlay-layers 2 --raised-layers 0
 
 venv:
 	python3 -m venv .venv && .venv/bin/pip install -r requirements.txt

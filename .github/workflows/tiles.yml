@@ -40,7 +40,7 @@ jobs:
       - name: Install Python packages
         run: pip install -r requirements.txt
 
-      - name: Export all tiles (raised)
+      - name: Export all tiles (default: line 1 layer inlaid, 1 layer raised)
         run: scripts/export.sh -o out
 
       - name: Check tiles against spec, reference and design rules
@@ -55,10 +55,15 @@ jobs:
       - name: Check embedded print settings (committed tiles/)
         run: python scripts/check_3mf.py --dir tiles
 
-      - name: Export and check inlay variant (0.6 mm, like the reference)
+      - name: Export and check variant with the line fully on top (0 inlaid / 2 raised)
         run: |
-          OPENSCAD_ARGS="-D line_layers=3" scripts/export.sh -o out/inlay -m inlay --no-png
-          python scripts/check_tiles.py --out out/inlay --mode inlay --line-layers 3
+          OPENSCAD_ARGS="-D line_inlay_layers=0 -D line_raised_layers=2" scripts/export.sh -o out/raised --no-png
+          python scripts/check_tiles.py --out out/raised --inlay-layers 0 --raised-layers 2
+
+      - name: Export and check flush variant (3 inlaid / 0 raised = 0.6 mm, like the reference)
+        run: |
+          OPENSCAD_ARGS="-D line_inlay_layers=3 -D line_raised_layers=0" scripts/export.sh -o out/inlay --no-png
+          python scripts/check_tiles.py --out out/inlay --inlay-layers 3 --raised-layers 0
 
       - uses: actions/upload-artifact@v4
         if: always()

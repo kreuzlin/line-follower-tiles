@@ -1,28 +1,27 @@
 #!/usr/bin/env bash
 # Export all tiles with the OpenSCAD CLI.
 #
-#   scripts/export.sh [-o OUTDIR] [-m raised|inlay] [--no-png] [pattern ...]
+#   scripts/export.sh [-o OUTDIR] [--no-png] [pattern ...]
 #
 # Per pattern: OUTDIR/<name>/<name>_base.stl, <name>_line.stl, <name>.png
 # plus OUTDIR/overview.png. Default OUTDIR is out/ (not tracked by git).
 # Extra OpenSCAD parameters can be passed via OPENSCAD_ARGS, e.g.
 #   OPENSCAD_ARGS="-D tab_grow=0.1" scripts/export.sh
+#   OPENSCAD_ARGS="-D line_inlay_layers=0 -D line_raised_layers=2" scripts/export.sh   (line on top)
 # Set OPENSCAD to the binary if it is not on PATH.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCAD="$ROOT/scad/line_follower_tile.scad"
 OUT="$ROOT/out"
-MODE="raised"
 PNG=1
 PATTERNS=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -o) OUT="$2"; shift 2 ;;
-    -m) MODE="$2"; shift 2 ;;
     --no-png) PNG=0; shift ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) PATTERNS+=("$1"); shift ;;
   esac
 done
@@ -52,12 +51,12 @@ if [[ ${#PATTERNS[@]} -eq 0 ]]; then
   while read -r name; do PATTERNS+=("$name"); done < <(sed -n 's/^ECHO: "PATTERN \([a-z0-9_]*\) |.*/\1/p' "$tmp/list.echo")
 fi
 
-echo "OpenSCAD: $("$OPENSCAD" --version 2>&1 | head -1)  ${BACKEND[*]:-}  mode=$MODE  out=$OUT"
+echo "OpenSCAD: $("$OPENSCAD" --version 2>&1 | head -1)  ${BACKEND[*]:-}  ${EXTRA[*]:-}  out=$OUT"
 start=$(date +%s)
 mkdir -p "$OUT"
 for name in "${PATTERNS[@]}"; do
   d="$OUT/$name"; mkdir -p "$d"
-  common=(${BACKEND[@]+"${BACKEND[@]}"} -D "pattern=\"$name\"" -D "line_mode=\"$MODE\"" ${EXTRA[@]+"${EXTRA[@]}"})
+  common=(${BACKEND[@]+"${BACKEND[@]}"} -D "pattern=\"$name\"" ${EXTRA[@]+"${EXTRA[@]}"})
   for part in base line; do
     "$OPENSCAD" "${common[@]}" -D "part=\"$part\"" --export-format=binstl \
       -o "$d/${name}_${part}.stl" "$SCAD" 2>"$d/${name}_${part}.log" \

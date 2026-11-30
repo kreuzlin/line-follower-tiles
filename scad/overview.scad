@@ -12,8 +12,8 @@ step = PITCH * scale_xy + gap;
 for (i = [0:len(PATTERNS) - 1]) {
     name = PATTERNS[i][0];
     translate([(i % columns) * step, -floor(i / columns) * step]) {
-        color("white") tile_base_3d(name, "raised", 3.8, 0.4, scale_xy, 0, 1);
-        color("black") tile_line_3d(name, "raised", 3.8, 0.4, scale_xy, 0, 1);
+        color("white") tile_base_3d(name, 3.8, 0.2, scale_xy, 0, 1);
+        color("black") tile_line_3d(name, 3.8, 0.2, 0.2, scale_xy, 0, 1);
         color("dimgray") translate([0, -PITCH * scale_xy / 2 - 32, 0])
             linear_extrude(1) text(name, size = 18, halign = "center", font = "Liberation Sans");
     }
