@@ -1,0 +1,6 @@
+numpy
+shapely>=2.0
+manifold3d
+trimesh
+mapbox_earcut
+matplotlib
