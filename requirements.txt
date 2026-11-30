@@ -4,3 +4,5 @@ manifold3d
 trimesh
 mapbox_earcut
 matplotlib
+scipy
+networkx
