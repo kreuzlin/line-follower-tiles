@@ -6,13 +6,15 @@ check_tiles.py - verify exported tiles against the specification and the referen
 
 For every tile in OUT/<name>/ (written by scripts/export.sh):
 
-  * both STLs are watertight; the plate is 218.88 x 218.88 mm, z 0 .. 3.9 mm;
-    the line is at 3.9 .. 4.3 mm (raised) or 3.5 .. 3.9 mm (inlay, 2 layers)
+  * both STLs are watertight; the plate is 218.88 x 218.88 mm, z 0 .. 3.8 mm
+    (19 layers of 0.2 mm); the line is at 3.8 .. 4.2 mm (raised, 2 layers) or
+    3.4 .. 3.8 mm (inlay); every height is a whole number of layers
   * outline (slice of the base) vs. the specification, rebuilt here
     independently with shapely: max deviation <= 0.05 mm
-  * outline and line footprint vs. reference/tiles-raised (raised mode) or
-    reference/tiles-inlay (inlay mode): max deviation <= 0.05 mm; in raised
-    mode the line heights must match the reference too
+  * outline and line footprint (x/y only) vs. reference/tiles-raised (raised
+    mode) or reference/tiles-inlay (inlay mode): max deviation <= 0.05 mm.
+    The reference keeps the original 3.9 mm plate, so heights are checked
+    against the specification only
   * design rules (docs/new-pattern.md): the line leaves the tile only at the
     ports N/E/S/W, 6 units wide and at a right angle; line edge >= 3 units from
     the grid edge elsewhere (stays clear of the slots); centreline radius
@@ -47,7 +49,9 @@ EDGE_CLEARANCE = 3.0
 PORT_WINDOW = 6.0    # half width of the port window; connectors start at 6.15 / 6.0 from the centre
 PORTS = {"N": (0.0, 20.0), "E": (20.0, 0.0), "S": (0.0, -20.0), "W": (-20.0, 0.0)}
 SCALE_XY = 4.8
-PLATE = 3.9
+LAYER_H = 0.2       # default layer height (mm)
+PLATE_LAYERS = 19   # plate 19 x 0.2 = 3.8 mm (ADR 0009)
+LINE_LAYERS = 2     # line 2 x 0.2 = 0.4 mm
 TOL_MM = 0.05
 SIZE_MM = 218.88
 PLAY_MM = 0.48
@@ -190,23 +194,30 @@ def fit_test(outline_mm):
 
 
 # --- Per tile --------------------------------------------------------------
-def check_tile(name, d: Path, ref: Path, mode, line_h, spec):
+def check_tile(name, d: Path, ref: Path, mode, layer_h, plate_layers, line_layers, spec):
     errs, warns, r = [], [], {"name": name}
     base = load(d / f"{name}_base.stl")
     line = load(d / f"{name}_line.stl")
     r["watertight"] = bool(base.is_watertight and line.is_watertight)
     if not r["watertight"]:
         errs.append("STL not watertight")
+    plate, line_h = plate_layers * layer_h, line_layers * layer_h
     (x0, y0, z0), (x1, y1, z1) = base.bounds
     r["size_mm"] = [round(x1 - x0, 3), round(y1 - y0, 3)]
     if abs(x1 - x0 - SIZE_MM) > 0.01 or abs(y1 - y0 - SIZE_MM) > 0.01:
         errs.append(f"plate size {r['size_mm']} != {SIZE_MM}")
-    if abs(z0) > 1e-4 or abs(z1 - PLATE) > 1e-4:
-        errs.append(f"plate z {z0:.3f}..{z1:.3f} != 0..{PLATE}")
-    lz = (PLATE, PLATE + line_h) if mode == "raised" else (PLATE - line_h, PLATE)
+    if abs(z0) > 1e-4 or abs(z1 - plate) > 1e-4:
+        errs.append(f"plate z {z0:.3f}..{z1:.3f} != 0..{plate:.3f}")
+    lz = (plate, plate + line_h) if mode == "raised" else (plate - line_h, plate)
     r["line_z"] = [round(float(line.bounds[0][2]), 3), round(float(line.bounds[1][2]), 3)]
     if abs(r["line_z"][0] - lz[0]) > 1e-3 or abs(r["line_z"][1] - lz[1]) > 1e-3:
-        errs.append(f"line z {r['line_z']} != {list(lz)}")
+        errs.append(f"line z {r['line_z']} != {[round(v, 3) for v in lz]}")
+    # every height must be a whole number of layers: one colour per layer
+    zs = np.unique(np.round(np.concatenate([base.vertices[:, 2], line.vertices[:, 2]]), 4))
+    off = [float(z) for z in zs if abs(z / layer_h - round(z / layer_h)) > 1e-3]
+    r["layers"] = dict(plate=round(z1 / layer_h, 3), line=round((line.bounds[1][2] - line.bounds[0][2]) / layer_h, 3))
+    if off:
+        errs.append(f"heights not on the {layer_h} mm layer grid: {off[:5]}")
 
     outline = footprint(base, 1.0)
     line_fp = footprint(line, (lz[0] + lz[1]) / 2)
@@ -215,6 +226,7 @@ def check_tile(name, d: Path, ref: Path, mode, line_h, spec):
         errs.append(f"outline deviates {r['dev_spec_mm']} mm from the specification")
 
     if (ref / f"{name}_base.stl").exists() and (ref / f"{name}_line.stl").exists():
+        # x/y footprint only: the reference keeps the original 3.9 mm plate
         rbase, rline = load(ref / f"{name}_base.stl"), load(ref / f"{name}_line.stl")
         rz = (float(rline.bounds[0][2]), float(rline.bounds[1][2]))
         r["dev_ref_outline_mm"] = round(max_deviation(outline, footprint(rbase, 1.0)), 4)
@@ -223,19 +235,12 @@ def check_tile(name, d: Path, ref: Path, mode, line_h, spec):
             if r[key] > TOL_MM:
                 errs.append(f"{what} deviates {r[key]} mm from the reference")
         r["ref_line_z"] = [round(rz[0], 3), round(rz[1], 3)]
-        if mode == "raised":
-            if abs(rz[0] - r["line_z"][0]) > 1e-3 or abs(rz[1] - r["line_z"][1]) > 1e-3:
-                errs.append(f"line z {r['line_z']} != reference {r['ref_line_z']}")
-            if abs(float(rbase.bounds[1][2]) - z1) > 1e-3:
-                errs.append("plate thickness differs from the reference")
-        elif abs((rz[1] - rz[0]) - line_h) > 1e-3:
-            warns.append(f"inlay depth {line_h} mm, reference {rz[1] - rz[0]:.2f} mm (heights not compared)")
     else:
         r["dev_ref_outline_mm"] = r["dev_ref_line_mm"] = float("nan")
         warns.append("no reference tile, reference comparison skipped")
 
     if mode == "inlay":   # pocket in the top layers = outline minus line
-        top = footprint(base, PLATE - line_h / 2)
+        top = footprint(base, plate - line_h / 2)
         r["dev_pocket_mm"] = round(max_deviation(top, outline.difference(line_fp)), 4)
         if r["dev_pocket_mm"] > TOL_MM:
             errs.append(f"pocket deviates {r['dev_pocket_mm']} mm from outline minus line")
@@ -267,7 +272,9 @@ def main(argv=None):
     ap.add_argument("patterns", nargs="*")
     ap.add_argument("--out", default=str(ROOT / "out"), help="export folder (default out/)")
     ap.add_argument("--mode", choices=["raised", "inlay"], default="raised")
-    ap.add_argument("--line-height", type=float, default=0.4, help="line height/depth in mm (default 0.4)")
+    ap.add_argument("--layer-height", type=float, default=LAYER_H, help=f"layer height in mm (default {LAYER_H})")
+    ap.add_argument("--plate-layers", type=int, default=PLATE_LAYERS, help=f"plate thickness in layers (default {PLATE_LAYERS})")
+    ap.add_argument("--line-layers", type=int, default=LINE_LAYERS, help=f"line height/depth in layers (default {LINE_LAYERS})")
     ap.add_argument("--ref", help="reference folder (default reference/tiles-<mode>)")
     ap.add_argument("--tab-grow", type=float, default=0.0, help="tab_grow used for the export (mm)")
     args = ap.parse_args(argv)
@@ -281,11 +288,14 @@ def main(argv=None):
     spec = spec_outline(args.tab_grow)
     fit = fit_test(spec)
     results = []
+    print(f"layers {args.layer_height} mm: plate {args.plate_layers} = "
+          f"{args.plate_layers * args.layer_height:.2f} mm, line {args.line_layers} = "
+          f"{args.line_layers * args.layer_height:.2f} mm")
     print(f"mode {args.mode}, reference {ref.relative_to(ROOT) if ref.is_relative_to(ROOT) else ref}, "
           f"tolerance {TOL_MM} mm")
     print(f"{'tile':13s} {'status':6s} {'spec':>7s} {'ref out':>8s} {'ref line':>8s} {'min r':>6s}  line z")
     for n in names:
-        r = check_tile(n, out / n, ref, args.mode, args.line_height, spec)
+        r = check_tile(n, out / n, ref, args.mode, args.layer_height, args.plate_layers, args.line_layers, spec)
         if args.tab_grow:   # outline is meant to differ from the reference then
             r["errors"] = [e for e in r["errors"] if "outline deviates" not in e or "specification" in e]
             r["status"] = "FAIL" if r["errors"] else r["status"]

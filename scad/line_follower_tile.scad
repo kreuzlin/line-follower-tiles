@@ -21,8 +21,9 @@ line_mode = "raised"; // [raised, inlay]
 layer_height = 0.2; // [0.08:0.04:0.32]
 // Line height (raised) or depth (inlay) in layers: line_layers * layer_height
 line_layers = 2; // [1:1:6]
-// Plate thickness (mm); 3.9 = original 3 units * 130 %
-plate_thickness = 3.9; // [2:0.1:6]
+// Plate thickness in layers: plate_thickness = plate_layers * layer_height (19 * 0.2 = 3.8 mm).
+// Whole layers, so the colour change happens exactly between plate and line
+plate_layers = 19; // [10:1:30]
 // x/y scale, mm per tile unit; 4.8 = original 480 % (tile pitch 192 mm). Do not change for compatible tiles
 scale_xy = 4.8;
 // Grow the puzzle tabs (mm): + = fatter/tighter, - = looser, 0 = exactly like the original
@@ -37,10 +38,19 @@ $fn = 360;   // circles (connector heads, ring, corners) at 1 degree per segment
 
 include <lib/tile.scad>
 
+// Plate and line are whole layers (ADR 0009): the plate is white only, the line
+// black only, so there is exactly one colour change per tile (raised mode).
+plate_thickness = plate_layers * layer_height;
 line_height = line_layers * layer_height;
 ARC_STEP = arc_step;   // overrides the library default (last assignment wins in OpenSCAD)
 
 assert(line_mode == "raised" || line_mode == "inlay", "line_mode must be raised or inlay");
+assert(plate_layers == floor(plate_layers) && line_layers == floor(line_layers),
+       "plate_layers and line_layers must be whole numbers");
+assert(layer_height > 0, "layer_height must be > 0");
+echo(str("TILE plate ", plate_thickness, " mm (", plate_layers, " layers), line ", line_height,
+         " mm (", line_layers, " layers), total ",
+         line_mode == "raised" ? plate_thickness + line_height : plate_thickness, " mm"));
 assert(line_mode == "raised" || line_height < plate_thickness, "inlay deeper than the plate");
 
 if (part == "base" || part == "both") color("white")
