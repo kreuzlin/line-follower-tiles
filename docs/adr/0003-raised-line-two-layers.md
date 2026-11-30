@@ -8,7 +8,7 @@ layer that contains the line contains both colours: one colour change per line l
 (3 for 0.6 mm), each with purge waste and time.
 
 ## Decision
-Default `line_mode = "raised"`: the plate is printed completely in white (3.9 mm), then
+Default `line_mode = "raised"`: the plate is printed completely in white (3.8 mm since ADR 0009, originally 3.9 mm), then
 the line on top in `line_layers = 2` layers of `layer_height = 0.2` mm (0.4 mm). The
 inlay mode stays available (`line_mode = "inlay"`).
 

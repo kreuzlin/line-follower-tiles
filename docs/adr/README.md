@@ -12,3 +12,5 @@ Format: Context, Decision, Consequences, Status. Numbered in order of creation.
 | [0006](0006-openscad-primary-python-reference.md) | OpenSCAD as the primary source, Python generator as reference and checker |
 | [0007](0007-design-rules.md) | Design rules for line patterns |
 | [0008](0008-print-files-in-repo.md) | Print files are committed, only after the check passes |
+| [0009](0009-plate-thickness-whole-layers.md) | Plate thickness 3.8 mm, in whole layers |
+| [0010](0010-print-ready-3mf-projects.md) | Print-ready 3MF projects with embedded Bambu Studio settings, prime tower off |

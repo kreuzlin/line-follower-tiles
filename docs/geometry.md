@@ -34,13 +34,21 @@ Connectors are drawn for the north edge (y+). The other three edges are rotation
   ends are straight. It is also clipped to the outline, so it can never fill a slot.
 - Joins: round on arcs and curves, mitred (pointed) at sharp corners and on the zigzag.
 
+## Heights: whole layers
+
+Plate and line are whole numbers of layers (ADR 0009). The model takes `plate_layers` and
+`line_layers`, not millimetres, so the slicer never has to print white and black in the
+same layer: in raised mode there is exactly one colour change, between layer 19 and 20.
+If you change `layer_height`, adjust `plate_layers` (e.g. 0.28 mm: 14 layers = 3.92 mm).
+
 ## Export scale
 
 | | Factor / value | Result |
 |---|---|---|
 | x/y | 4.8 mm per unit (480 %) | tile 218.88 x 218.88 mm, grid 192 mm, line 28.8 mm |
-| Plate | 3.9 mm (original 3 units x 130 %) | |
-| Line | `line_layers * layer_height` = 2 x 0.2 = 0.4 mm | raised: z 3.9 .. 4.3 mm, inlay: z 3.5 .. 3.9 mm |
+| Plate | `plate_layers * layer_height` = 19 x 0.2 = **3.8 mm** (original: 3 units x 130 % = 3.9 mm, ADR 0009) | z 0 .. 3.8 mm |
+| Line | `line_layers * layer_height` = 2 x 0.2 = 0.4 mm | raised: z 3.8 .. 4.2 mm, inlay: z 3.4 .. 3.8 mm |
+| Total height | raised | 4.2 mm (21 layers) |
 | Play | 0.1 units | 0.48 mm between two tiles |
 
 ## Curve resolution
@@ -54,3 +62,6 @@ Circles use `$fn = 360` (1 degree per segment). Turtle arcs are sampled at
 the reference tiles in `reference/` (max boundary deviation ≤ 0.05 mm). Last results:
 outline vs. specification 0.0000 mm, outline vs. reference 0.0029 mm (the reference
 uses 64 segments for the body corners), line vs. reference ≤ 0.0043 mm.
+The reference tiles keep the original 3.9 mm plate, so only the x/y footprint is compared
+with them; heights are checked against this specification, including that every height
+is a whole number of layers.

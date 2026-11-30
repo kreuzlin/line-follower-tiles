@@ -8,11 +8,13 @@ would avoid purging at the colour change. Putting both filaments on the main noz
 (both fed from the AMS) causes a purge at each change.
 
 ## Decision
-Both filaments are printed with the main nozzle. In Bambu Studio this is set with the
-filament grouping "Custom Mode" (docs/printing.md).
+Both filaments are printed with the main nozzle. Since ADR 0010 the tile 3MFs set this
+themselves (filament map mode "Manual", both filaments on extruder 1). For the STL
+fallback it is set by hand with the filament grouping "Custom Mode" (docs/printing.md).
 
 ## Consequences
 - Purge waste and time at every colour change. With the raised line (ADR 0003) that is
   one change per tile.
 - No nozzle offset calibration issues between white and black; the auxiliary nozzle
   stays free.
+- No prime tower is needed: the purge goes to the waste chute (ADR 0010).
