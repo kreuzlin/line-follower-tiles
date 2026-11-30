@@ -6,3 +6,4 @@ mapbox_earcut
 matplotlib
 scipy
 networkx
+rtree
