@@ -40,7 +40,7 @@ jobs:
       - name: Install Python packages
         run: pip install -r requirements.txt
 
-      - name: Export all tiles (default: line 1 layer inlaid, 1 layer raised)
+      - name: Export all tiles (default line, 1 layer inlaid and 1 layer raised)
         run: scripts/export.sh -o out
 
       - name: Check tiles against spec, reference and design rules
