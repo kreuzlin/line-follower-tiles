@@ -40,6 +40,7 @@ Slicer Next:
 | Top / bottom shell | 3 / 2 layers (shell thickness minimums 0) |
 | Walls | 2 |
 | Sparse infill | 15 % |
+| Thick internal bridges | **on**: the bridge layer over the sparse infill as 0.4 mm strands (ADR 0014) |
 | Supports, brim | off |
 | Prime tower | **off**: the Kobra S1 purges into its chute at the colour change |
 | Other layers filament sequence (plate setting) | **Customize**: layers 2 .. end, filament 1, then 2 |
@@ -73,7 +74,8 @@ Use this only if the 3MF does not open as expected.
    PLA. Set the part `line` to filament 2.
 3. Process **0.20mm Standard @Anycubic Kobra S1 0.4 nozzle** (layer height 0.2 mm), then:
    top shell layers 3, top shell thickness 0, bottom shell layers 2, bottom shell
-   thickness 0, wall loops 2, sparse infill 15 %, supports off, brim none.
+   thickness 0, wall loops 2, sparse infill 15 %, thick internal bridges on (Quality),
+   supports off, brim none.
 4. **Prime tower: off.**
 5. Plate settings: **Other layers filament sequence** → Customize, layer 2 to End, order
    filament 1 (white), filament 2 (black).

@@ -17,3 +17,4 @@ Format: Context, Decision, Consequences, Status. Numbered in order of creation.
 | [0011](0011-line-half-inlaid.md) | Line half inlaid: 1 layer in the plate, 1 layer raised |
 | [0012](0012-kobra-s1-3mf-and-printer-in-file-name.md) | Print-ready 3MFs for the Anycubic Kobra S1, printer name in the file name |
 | [0013](0013-new-tiles-marker-part-inverse-colours.md) | Nine new tiles, a marker part for a third colour, inverse colours |
+| [0014](0014-kobra-s1-thick-internal-bridges.md) | Kobra S1: thick internal bridges over the sparse infill |

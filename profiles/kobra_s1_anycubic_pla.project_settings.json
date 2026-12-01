@@ -114,7 +114,7 @@
     "detect_overhang_wall": "1",
     "detect_thin_wall": "0",
     "different_settings_to_system": [
-        "bottom_shell_layers;brim_type;enable_prime_tower;top_shell_layers;top_shell_thickness",
+        "bottom_shell_layers;brim_type;enable_prime_tower;thick_internal_bridges;top_shell_layers;top_shell_thickness",
         "",
         "",
         ""
@@ -857,7 +857,7 @@
         "55"
     ],
     "thick_bridges": "0",
-    "thick_internal_bridges": "0",
+    "thick_internal_bridges": "1",
     "thumbnails": "230x110/PNG",
     "thumbnails_format": "PNG",
     "thumbnails_internal": "512x512/PNG/top",
