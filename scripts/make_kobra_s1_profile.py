@@ -58,6 +58,8 @@ PROCESS_OVERRIDES = {
     "bottom_shell_thickness": "0",
     "wall_loops": "2",
     "sparse_infill_density": "15%",
+    "thick_internal_bridges": "1",    # bridge over sparse infill as 0.4 mm strands, as Bambu Studio always does;
+                                      # the vendor default (off) relies on 5 top layers, we print 3
     "enable_support": "0",
     "brim_type": "no_brim",
     "enable_prime_tower": "0",        # one nozzle, the Kobra S1 purges into its chute

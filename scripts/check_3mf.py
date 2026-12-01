@@ -55,6 +55,7 @@ EXPECTED = {
         "print_settings_id": "0.20mm Standard @Anycubic Kobra S1 0.4 nozzle",
         "printable_area": ["0x0", "250x0", "250x250", "0x250"],
         "single_extruder_multi_material": "1",
+        "thick_internal_bridges": "1",
     },
 }
 FILAMENT = {"bambu_x2d": X2D_FILAMENT, "anycubic_kobra_s1": S1_FILAMENT}
