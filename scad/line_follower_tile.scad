@@ -4,16 +4,17 @@
 //   openscad -D 'pattern="curve"' -D 'part="base"' -o curve_base.stl line_follower_tile.scad
 // scripts/export.sh exports all patterns.
 //
-// The plate is white (filament 1), the line black (filament 2). By default the
+// The plate is white (filament 1), the line black (filament 2), marker fields
+// green (filament 3, only crossing_marker); inverse patterns swap white and black. By default the
 // line is 2 layers thick and half inlaid (ADR 0011): 1 layer sits in a pocket in
 // the top plate layer, 1 layer stands above the plate. The printer changes colour
 // only once per tile: in the top plate layer, white first, then black.
 
 /* [Tile] */
 // Line pattern (see patterns.scad)
-pattern = "curve"; // [straight, curve, curve_tight, corner, chicane, s_curve, wave, jog, zigzag, meander, loop, gap, crossing, t_junction, roundabout, stop_marker, dead_end]
-// Which part to render: export "base" and "line" as separate STLs
-part = "both"; // [base, line, both]
+pattern = "curve"; // [straight, curve, curve_tight, corner, chicane, s_curve, wave, jog, zigzag, meander, loop, gap, crossing, t_junction, roundabout, stop_marker, dead_end, fork, acute_corner, diagonal, dashed, offset_gap, narrow, finish, crossing_marker, curve_inverse]
+// Which part to render: export "base", "line" (and "marker" if the pattern has one) as separate STLs
+part = "both"; // [base, line, marker, both]
 
 /* [Print] */
 // Layer height of the print profile (mm)
@@ -62,13 +63,19 @@ echo(str("TILE plate ", plate_thickness, " mm (", plate_layers, " layers), line 
          line_inlay_layers, " inlaid + ", line_raised_layers, " raised layers), total ",
          plate_thickness + raised_height, " mm"));
 
-if (part == "base" || part == "both") color("white")
+plate_colour = is_inverse(pattern) ? "black" : "white";
+line_colour = is_inverse(pattern) ? "white" : "black";
+if (part == "base" || part == "both") color(plate_colour)
     tile_base_3d(pattern, plate_thickness, inlay_depth, scale_xy, tab_grow, arc_step);
-if (part == "line" || part == "both") color("black")
+if (part == "line" || part == "both") color(line_colour)
     tile_line_3d(pattern, plate_thickness, inlay_depth, raised_height, scale_xy, tab_grow, arc_step);
+if ((part == "marker" || part == "both") && has_marker(pattern)) color("green")
+    tile_marker_3d(pattern, plate_thickness, inlay_depth, raised_height, scale_xy, tab_grow);
 
 // Data dumps for the scripts (no geometry):
 if (part == "centreline")    // pattern primitives, read by scripts/check_tiles.py
     for (p = pattern_primitives(pattern)) echo(str("PRIMITIVE ", p));
 if (part == "list")          // all pattern names, read by scripts/export.sh
     for (p = PATTERNS) echo(str("PATTERN ", p[0], " | ", p[1]));
+if (part == "has_marker")    // read by scripts/export.sh
+    echo(str("HAS_MARKER ", has_marker(pattern)));

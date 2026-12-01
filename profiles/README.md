@@ -4,6 +4,7 @@
 |---|---|---|
 | `x2d_generic_pla.project_settings.json` | Bambu Lab X2D, Generic PLA | `tiles/<name>/<name>_bambu_x2d.3mf` |
 | `kobra_s1_anycubic_pla.project_settings.json` | Anycubic Kobra S1, Anycubic PLA | `tiles/<name>/<name>_anycubic_kobra_s1.3mf` |
+| `kobra_s1_anycubic_pla_3f.project_settings.json` | Anycubic Kobra S1, 3 x Anycubic PLA (white, black, green) | tiles with a marker part (`crossing_marker`) |
 
 ## Anycubic Kobra S1
 

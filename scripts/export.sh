@@ -3,7 +3,8 @@
 #
 #   scripts/export.sh [-o OUTDIR] [--no-png] [pattern ...]
 #
-# Per pattern: OUTDIR/<name>/<name>_base.stl, <name>_line.stl, <name>.png
+# Per pattern: OUTDIR/<name>/<name>_base.stl, <name>_line.stl, <name>.png,
+# and <name>_marker.stl for patterns with marker fields (e.g. crossing_marker)
 # plus OUTDIR/overview.png. Default OUTDIR is out/ (not tracked by git).
 # Extra OpenSCAD parameters can be passed via OPENSCAD_ARGS, e.g.
 #   OPENSCAD_ARGS="-D tab_grow=0.1" scripts/export.sh
@@ -57,7 +58,11 @@ mkdir -p "$OUT"
 for name in "${PATTERNS[@]}"; do
   d="$OUT/$name"; mkdir -p "$d"
   common=(${BACKEND[@]+"${BACKEND[@]}"} -D "pattern=\"$name\"" ${EXTRA[@]+"${EXTRA[@]}"})
-  for part in base line; do
+  parts=(base line)
+  "$OPENSCAD" "${common[@]}" -D 'part="has_marker"' -o "$d/${name}_has_marker.echo" "$SCAD" 2>/dev/null
+  if grep -q "HAS_MARKER true" "$d/${name}_has_marker.echo"; then parts+=(marker); fi
+  rm -f "$d/${name}_has_marker.echo"
+  for part in "${parts[@]}"; do
     "$OPENSCAD" "${common[@]}" -D "part=\"$part\"" --export-format=binstl \
       -o "$d/${name}_${part}.stl" "$SCAD" 2>"$d/${name}_${part}.log" \
       || { cat "$d/${name}_${part}.log" >&2; exit 1; }
@@ -71,7 +76,7 @@ for name in "${PATTERNS[@]}"; do
   echo "  $name"
 done
 if [[ $PNG -eq 1 ]]; then
-  ${PNGRUN[@]+"${PNGRUN[@]}"} "$OPENSCAD" ${BACKEND[@]+"${BACKEND[@]}"} "${CAM[@]}" --imgsize=1600,2200 \
+  ${PNGRUN[@]+"${PNGRUN[@]}"} "$OPENSCAD" ${BACKEND[@]+"${BACKEND[@]}"} "${CAM[@]}" --imgsize=1600,2800 \
     -o "$OUT/overview.png" "$ROOT/scad/overview.scad" 2>/dev/null
 fi
 echo "Exported ${#PATTERNS[@]} tiles in $(( $(date +%s) - start )) s"

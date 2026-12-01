@@ -25,6 +25,9 @@ For every tile in OUT/<name>/ (written by scripts/export.sh):
     the grid edge elsewhere (stays clear of the slots); centreline radius
     >= 4.5 units (from the centreline that OpenSCAD dumps)
   * base and line do not overlap
+  * marker fields (<name>_marker.stl, e.g. crossing_marker): watertight, same
+    heights as the line, inside the body and >= 3 units from the grid edge, no
+    overlap with base or line; the pocket is outline minus line minus marker
 Once per run: two tiles in the 192 mm grid, all four rotations, east and
 north neighbour: no overlap, play 0.48 mm.
 
@@ -204,9 +207,11 @@ def check_tile(name, d: Path, ref: Path, layer_h, plate_layers, inlay_layers, ra
     errs, warns, r = [], [], {"name": name}
     base = load(d / f"{name}_base.stl")
     line = load(d / f"{name}_line.stl")
-    r["watertight"] = bool(base.is_watertight and line.is_watertight)
+    marker = load(d / f"{name}_marker.stl") if (d / f"{name}_marker.stl").exists() else None
+    r["has_marker"] = marker is not None
+    r["watertight"] = bool(base.is_watertight and line.is_watertight and (marker is None or marker.is_watertight))
     if not r["watertight"]:
-        errs.append("STL not watertight")
+        errs.append("STL not watertight (overlap check skipped)")
     plate, inlay_h, raised_h = plate_layers * layer_h, inlay_layers * layer_h, raised_layers * layer_h
     (x0, y0, z0), (x1, y1, z1) = base.bounds
     r["size_mm"] = [round(x1 - x0, 3), round(y1 - y0, 3)]
@@ -220,7 +225,8 @@ def check_tile(name, d: Path, ref: Path, layer_h, plate_layers, inlay_layers, ra
     if abs(r["line_z"][0] - lz[0]) > 1e-3 or abs(r["line_z"][1] - lz[1]) > 1e-3:
         errs.append(f"line z {r['line_z']} != {[round(v, 3) for v in lz]}")
     # every height must be a whole number of layers
-    zs = np.unique(np.round(np.concatenate([base.vertices[:, 2], line.vertices[:, 2]]), 4))
+    parts_v = [base.vertices[:, 2], line.vertices[:, 2]] + ([marker.vertices[:, 2]] if marker is not None else [])
+    zs = np.unique(np.round(np.concatenate(parts_v), 4))
     off = [float(z) for z in zs if abs(z / layer_h - round(z / layer_h)) > 1e-3]
     r["layers"] = dict(plate=round(z1 / layer_h, 3), inlay=inlay_layers, raised=raised_layers,
                        line=round((line.bounds[1][2] - line.bounds[0][2]) / layer_h, 3))
@@ -230,6 +236,16 @@ def check_tile(name, d: Path, ref: Path, layer_h, plate_layers, inlay_layers, ra
     outline = footprint(base, 1.0)
     # sample in the middle of a layer, never on a layer boundary (3.8 is a face)
     line_fp = footprint(line, lz[0] + layer_h / 2)
+    marker_fp = footprint(marker, lz[0] + layer_h / 2) if marker is not None else shapely.Polygon()
+    if marker is not None:
+        r["marker_z"] = [round(float(marker.bounds[0][2]), 3), round(float(marker.bounds[1][2]), 3)]
+        if r["marker_z"] != r["line_z"]:
+            errs.append(f"marker z {r['marker_z']} != line z {r['line_z']}")
+        mk = affinity.scale(marker_fp, 1 / SCALE_XY, 1 / SCALE_XY, origin=(0, 0))
+        inner = box(-20 + EDGE_CLEARANCE, -20 + EDGE_CLEARANCE, 20 - EDGE_CLEARANCE, 20 - EDGE_CLEARANCE)
+        if mk.difference(inner).area > 1e-3:
+            errs.append(f"marker closer than {EDGE_CLEARANCE} units to the tile edge")
+        r["marker_area_mm2"] = round(marker_fp.area, 1)
     r["dev_spec_mm"] = round(max_deviation(outline, spec), 4)
     if r["dev_spec_mm"] > TOL_MM:
         errs.append(f"outline deviates {r['dev_spec_mm']} mm from the specification")
@@ -251,10 +267,11 @@ def check_tile(name, d: Path, ref: Path, layer_h, plate_layers, inlay_layers, ra
     if inlay_layers:   # pocket in the top inlay_layers plate layers = outline minus line
         r["pocket_z"] = [round(plate - inlay_h, 3), round(plate, 3)]
         pocket_dev = max(max_deviation(footprint(base, plate - inlay_h + (k + 0.5) * layer_h),
-                                       outline.difference(line_fp)) for k in range(inlay_layers))
+                                       outline.difference(line_fp).difference(marker_fp))
+                         for k in range(inlay_layers))
         r["dev_pocket_mm"] = round(pocket_dev, 4)
         if pocket_dev > TOL_MM:
-            errs.append(f"pocket deviates {pocket_dev:.4f} mm from outline minus line")
+            errs.append(f"pocket deviates {pocket_dev:.4f} mm from outline minus line (and marker)")
         below = footprint(base, plate - inlay_h - layer_h / 2)
         r["dev_below_pocket_mm"] = round(max_deviation(below, outline), 4)
         if r["dev_below_pocket_mm"] > TOL_MM:
@@ -268,11 +285,16 @@ def check_tile(name, d: Path, ref: Path, layer_h, plate_layers, inlay_layers, ra
 
     if not line_fp.difference(outline).area < 1e-3:
         errs.append("line footprint leaves the plate outline")
-    with np.errstate(all="ignore"):
-        vol = trimesh.boolean.intersection([base, line], engine="manifold").volume
-    r["overlap_mm3"] = round(float(vol), 4)
-    if vol > 1e-3:
-        errs.append(f"base and line overlap ({vol:.3f} mm^3)")
+    pairs = [("base", base, "line", line)] if r["watertight"] else []
+    if marker is not None:
+        pairs += [("base", base, "marker", marker), ("line", line, "marker", marker)]
+    r["overlap_mm3"] = 0.0
+    for an, a, bn, b in pairs:
+        with np.errstate(all="ignore"):
+            vol = float(trimesh.boolean.intersection([a, b], engine="manifold").volume)
+        r["overlap_mm3"] = max(r["overlap_mm3"], round(vol, 4))
+        if vol > 1e-3:
+            errs.append(f"{an} and {bn} overlap ({vol:.3f} mm^3)")
 
     e, r["ports"] = design_rules(line_fp)
     errs += e
