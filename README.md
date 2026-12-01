@@ -3,7 +3,7 @@
 Parametric [OpenSCAD](https://openscad.org) model of 3D-printed puzzle floor tiles for
 robot line-follower courses. The tiles have the same puzzle connectors, grid and line
 width as the original `Puzzle_Straight` / `Puzzle_Turn` models, so they fit tiles
-printed from those, and come with 17 line patterns. New patterns take a few lines.
+printed from those, and come with 26 line patterns. New patterns take a few lines.
 
 ![All tiles](tiles/overview.png)
 
@@ -35,6 +35,11 @@ printer is in the file name:
 2. Slice and print. **Do not scale, do not paint the line**: it is its own part.
 
 The guides also describe the fallback via the two STLs.
+
+Two tiles need attention when loading the filaments (ADR 0013):
+- `curve_inverse` (white line on black): filament 1 is **black**, filament 2 **white**.
+- `crossing_marker` (green turn marker): a third filament, **green PLA**, for the part
+  `marker`. Kobra S1 file available; the X2D file follows ([#14](https://github.com/kreuzlin/line-follower-tiles/issues/14)).
 
 ## Documentation
 

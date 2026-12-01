@@ -65,12 +65,13 @@ function path(pts)          = ["path", pts];
 function ring(c, r)         = ["ring", c, r];             // r = centreline radius
 function rect(p0, p1)       = ["rect", p0, p1];           // axis-parallel box
 function spoke(port, len)   = path(turtle(port, [["F", len]]));
+function marker(p0, p1)     = ["marker", p0, p1];         // marker field, own part (filament 3)
 
 module primitive_2d(p, w = LINE_W) {
     if (p[0] == "path") stroke_2d(p[1], w);
     else if (p[0] == "ring")
         translate(p[1]) difference() { circle(r = p[2] + w / 2); circle(r = p[2] - w / 2); }
-    else if (p[0] == "rect")
+    else if (p[0] == "rect" || p[0] == "marker")
         translate(p[1]) square(p[2] - p[1]);
     else assert(false, str("unknown primitive ", p[0]));
 }

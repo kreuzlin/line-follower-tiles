@@ -117,3 +117,13 @@ The Bambu Studio command line (02.09.02.62, macOS) cannot produce these numbers:
   is a CLI limitation for X2D projects.
 
 Measure in the GUI instead, or retry with a newer Bambu Studio CLI.
+
+## Special tiles
+
+- **`curve_inverse`** (white line on a black plate): filament 1 is **black** (plate),
+  filament 2 **white** (line). Map the slots that way round when sending the print.
+- **`crossing_marker`** (green turn marker): three filaments, 1 white, 2 black, 3 **green**
+  (part `marker`). Three filament changes: in layer 19 white, black, green; in layer 20
+  green, then black.
+  The X2D file for this tile is not there yet
+  ([#14](https://github.com/kreuzlin/line-follower-tiles/issues/14)).

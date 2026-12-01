@@ -35,7 +35,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from make_3mf import PRINTERS  # noqa: E402
+from make_3mf import PRINTERS, tile_config, tile_kind  # noqa: E402
 NS = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
 
 X2D_FILAMENT = "Generic PLA @BBL X2D 0.4 nozzle"
@@ -45,9 +45,7 @@ EXPECTED = {
         "printer_settings_id": "Bambu Lab X2D 0.4 nozzle",
         "printer_model": "Bambu Lab X2D",
         "print_settings_id": "0.20mm Standard @BBL X2D",
-        "filament_settings_id": [X2D_FILAMENT, X2D_FILAMENT],
         "filament_map_mode": "Manual",
-        "filament_map": ["1", "1"],
         "master_extruder_id": "1",
         "enable_wrapping_detection": "0",
     },
@@ -55,14 +53,12 @@ EXPECTED = {
         "printer_settings_id": "Anycubic Kobra S1 0.4 nozzle",
         "printer_model": "Anycubic Kobra S1",
         "print_settings_id": "0.20mm Standard @Anycubic Kobra S1 0.4 nozzle",
-        "filament_settings_id": [S1_FILAMENT, S1_FILAMENT],
         "printable_area": ["0x0", "250x0", "250x250", "0x250"],
         "single_extruder_multi_material": "1",
     },
 }
+FILAMENT = {"bambu_x2d": X2D_FILAMENT, "anycubic_kobra_s1": S1_FILAMENT}
 COMMON = {
-    "filament_type": ["PLA", "PLA"],
-    "filament_colour": ["#FFFFFF", "#000000"],
     "curr_bed_type": "Textured PEI Plate",
     "enable_prime_tower": "0",
     "flush_into_infill": "0",
@@ -80,7 +76,6 @@ COMMON = {
     "brim_type": "no_brim",
 }
 PLATE_LAYERS, INLAY_LAYERS, RAISED_LAYERS = 19, 1, 1
-PLATE_SEQUENCE = {"other_layers_print_sequence": "2 2147483646 1 2", "other_layers_print_sequence_nums": "1"}
 REQUIRED_FILES = ["3D/3dmodel.model", "3D/Objects/object_1.model", "Metadata/model_settings.config",
                   "Metadata/project_settings.config", "Metadata/slice_info.config", "[Content_Types].xml"]
 # per-filament lists that legitimately have another length
@@ -111,39 +106,49 @@ def build_offset(z):
     return np.array(t[9:12])
 
 
-def check(path: Path, key: str):
+def check(path: Path, key: str, tile: dict, expected_cfg: dict):
     errs = []
     printer = PRINTERS[key]
+    n = tile["nfil"]
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
         errs += [f"missing {f}" for f in REQUIRED_FILES if f not in names]
         if errs:
             return errs, {}
         cfg = json.loads(z.read("Metadata/project_settings.config"))
-        for k, want in {**COMMON, **EXPECTED[key]}.items():
+        per_tile = {"filament_type": ["PLA"] * n, "filament_colour": list(tile["colours"]),
+                    "filament_settings_id": [FILAMENT[key]] * n}
+        if printer["filament_map"]:
+            per_tile["filament_map"] = ["1"] * n
+        for k, want in {**COMMON, **EXPECTED[key], **per_tile}.items():
             if cfg.get(k) != want:
                 errs.append(f"{k} = {cfg.get(k)!r}, expected {want!r}")
-        if cfg != json.loads(printer["profile"].read_text()):
-            errs.append(f"settings differ from {printer['profile'].relative_to(ROOT)}")
+        if cfg != expected_cfg:
+            src = printer["profile"] if n == 2 else printer["profile_3f"]
+            errs.append(f"settings differ from {src.relative_to(ROOT)} (+ tile colours)")
         if printer["filament_map"]:
             # the main nozzle: extruder 1 must be the direct drive one with the full bed
             if cfg.get("extruder_type", [None])[0] != "Direct Drive":
                 errs.append(f"extruder 1 is {cfg.get('extruder_type')}, expected Direct Drive first")
         short = [k for k, v in cfg.items() if k.startswith("filament_") and isinstance(v, list)
-                 and k not in NOT_PER_FILAMENT and len(v) != 2]
+                 and k not in NOT_PER_FILAMENT and len(v) != n]
         if short:
-            errs.append(f"per-filament lists without 2 entries: {short[:8]}")
+            errs.append(f"per-filament lists without {n} entries: {short[:8]}")
 
         ms = ET.fromstring(z.read("Metadata/model_settings.config"))
         objs = ms.findall("object")
         parts = {p.find("metadata[@key='name']").get("value"): p.find("metadata[@key='extruder']").get("value")
                  for o in objs for p in o.findall("part")}
-        if len(objs) != 1 or parts != {"base": "1", "line": "2"}:
-            errs.append(f"objects/parts {len(objs)} {parts}, expected 1 object, base=1, line=2")
+        want_parts = {pn: str(ext) for pn, ext in tile["parts"]}
+        if len(objs) != 1 or parts != want_parts:
+            errs.append(f"objects/parts {len(objs)} {parts}, expected 1 object, {want_parts}")
         plate = {m.get("key"): m.get("value") for m in ms.find("plate").findall("metadata")}
-        if printer["filament_map"] and (plate.get("filament_map_mode") != "Manual" or plate.get("filament_maps") != "1 1"):
+        if printer["filament_map"] and (plate.get("filament_map_mode") != "Manual"
+                                        or plate.get("filament_maps") != " ".join(["1"] * n)):
             errs.append(f"plate filament map {plate.get('filament_map_mode')!r} {plate.get('filament_maps')!r}")
-        for k, want in PLATE_SEQUENCE.items():
+        plate_sequence = {"other_layers_print_sequence": " ".join(map(str, tile["seq"])),
+                          "other_layers_print_sequence_nums": str(tile["seq_nums"])}
+        for k, want in plate_sequence.items():
             if plate.get(k) != want:
                 errs.append(f"plate {k} = {plate.get(k)!r}, expected {want!r}")
         app = re.search(rb'name="Application">([^<]+)<', z.read("3D/3dmodel.model"))
@@ -156,9 +161,13 @@ def check(path: Path, key: str):
         m = meshes(z)
         base, line = m.get("1"), m.get("2")
         info = {}
-        if base is None or line is None:
-            errs.append("meshes 1 (base) and 2 (line) not found")
+        if base is None or line is None or len(m) != len(tile["parts"]):
+            errs.append(f"meshes {sorted(m)} found, expected {len(tile['parts'])} (1 base, 2 line, 3 marker)")
             return errs, info
+        if n == 3:
+            mz = m["3"][:, 2]
+            if abs(mz.min() - line[:, 2].min()) > 1e-3 or abs(mz.max() - line[:, 2].max()) > 1e-3:
+                errs.append(f"marker z {mz.min():.3f}..{mz.max():.3f} differs from the line")
         bz, lz = base[:, 2], line[:, 2]
         plate_z, line_z = (0.0, PLATE_LAYERS * lh), ((PLATE_LAYERS - INLAY_LAYERS) * lh, (PLATE_LAYERS + RAISED_LAYERS) * lh)
         info = dict(base_z=[round(float(bz.min()), 3), round(float(bz.max()), 3)],
@@ -175,7 +184,7 @@ def check(path: Path, key: str):
         if any(abs(v / lh - round(v / lh)) > 1e-3 for v in allz):
             errs.append("heights not on the layer grid")
         # placement: inside the printable area (X2D: of the main nozzle)
-        pts = np.vstack([base, line])[:, :2] + off[:2]
+        pts = np.vstack(list(m.values()))[:, :2] + off[:2]
         x0, y0 = pts.min(axis=0)
         x1, y1 = pts.max(axis=0)
         info["bbox_mm"] = [round(float(v), 2) for v in (x0, y0, x1, y1)]
@@ -197,20 +206,34 @@ def main(argv=None):
     if not names:
         print(f"no tiles in {d}", file=sys.stderr)
         return 1
-    failed = total = 0
-    print(f"{'tile':13s} {'printer':18s} {'status':6s} base z        line z        layers   bbox on plate (mm)")
+    failed = total = skipped = 0
+    print(f"{'tile':15s} {'printer':18s} {'status':6s} base z        line z        layers   bbox on plate (mm)")
     for n in names:
+        tile = tile_kind(d / n, n)
         for key in PRINTERS:
-            total += 1
             path = d / n / f"{n}_{key}.3mf"
-            errs, info = check(path, key) if path.exists() else ([f"missing {path.name}"], {})
+            expected = tile_config(PRINTERS[key], tile)
+            if expected is None:   # no profile for this many filaments yet: no file expected
+                skipped += 1
+                status = "SKIP"
+                errs, info = ([f"{path.name} exists but there is no {tile['nfil']}-filament profile"]
+                              if path.exists() else []), {}
+                print(f"{n:15s} {key:18s} {'FAIL' if errs else status:6s} no {tile['nfil']}-filament profile for this printer")
+                failed += bool(errs)
+                total += bool(errs)
+                for e in errs:
+                    print(f"    ERROR {e}")
+                continue
+            total += 1
+            errs, info = check(path, key, tile, expected) if path.exists() else ([f"missing {path.name}"], {})
             failed += bool(errs)
-            print(f"{n:13s} {key:18s} {'FAIL' if errs else 'PASS':6s} {str(info.get('base_z')):13s} "
+            print(f"{n:15s} {key:18s} {'FAIL' if errs else 'PASS':6s} {str(info.get('base_z')):13s} "
                   f"{str(info.get('line_z')):13s} {info.get('layers', ''):8s} {info.get('bbox_mm')}")
             for e in errs:
                 print(f"    ERROR {e}")
     print(f"{total - failed}/{total} 3MFs pass (per file: settings vs. target values and committed profile, "
-          f"parts, plate filament order, geometry, placement)")
+          f"parts, plate filament order, geometry, placement)"
+          + (f"; {skipped} skipped (no profile for that many filaments)" if skipped else ""))
     return 1 if failed else 0
 
 

@@ -10,7 +10,17 @@ module tile_line_2d(pattern, grow = 0, arc_step = ARC_STEP) {
         square(2 * HALF, center = true);
         tile_outline_2d(grow);
         union() for (p = pattern_primitives(pattern))
-            if (p[0] == "path") stroke_2d(p[1], LINE_W, arc_step); else primitive_2d(p);
+            if (p[0] == "path") stroke_2d(p[1], LINE_W, arc_step);
+            else if (p[0] != "marker") primitive_2d(p);
+    }
+}
+
+// Marker fields (tile units), clipped like the line. Empty for most patterns.
+module tile_marker_2d(pattern, grow = 0) {
+    intersection() {
+        square(2 * HALF, center = true);
+        tile_outline_2d(grow);
+        union() for (p = pattern_primitives(pattern)) if (p[0] == "marker") primitive_2d(p);
     }
 }
 
@@ -22,8 +32,14 @@ module tile_base_3d(pattern, plate_t, inlay_h, scale_xy, tab_grow, arc_step) {
     union() {
         linear_extrude(z) scale([scale_xy, scale_xy]) tile_outline_2d(g);
         if (inlay_h > 0) translate([0, 0, z]) linear_extrude(inlay_h) scale([scale_xy, scale_xy])
-            difference() { tile_outline_2d(g); tile_line_2d(pattern, g, arc_step); }
+            difference() { tile_outline_2d(g); tile_line_2d(pattern, g, arc_step); tile_marker_2d(pattern, g); }
     }
+}
+
+// Marker body: same heights as the line (pocket + raised), own part / filament.
+module tile_marker_3d(pattern, plate_t, inlay_h, raised_h, scale_xy, tab_grow) {
+    translate([0, 0, plate_t - inlay_h]) linear_extrude(inlay_h + raised_h) scale([scale_xy, scale_xy])
+        tile_marker_2d(pattern, tab_grow / scale_xy);
 }
 
 // Line body from plate_t - inlay_h (bottom of the pocket) to plate_t + raised_h.

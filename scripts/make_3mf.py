@@ -31,6 +31,7 @@ import json
 import re
 import sys
 import tempfile
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -42,23 +43,62 @@ PRINTERS = {
     "bambu_x2d": dict(
         label="Bambu Lab X2D",
         profile=ROOT / "profiles" / "x2d_generic_pla.project_settings.json",
+        # 3 filaments (tiles with marker fields); written by make_print_profile.py on macOS
+        profile_3f=ROOT / "profiles" / "x2d_generic_pla_3f.project_settings.json",
         centre=(128.0, 128.0),          # 256 x 256 mm bed
         app_version=None,               # None: the Bambu Studio version the settings were made with
         filament_map=True),             # two nozzles: pin both filaments to the main nozzle
     "anycubic_kobra_s1": dict(
         label="Anycubic Kobra S1",
         profile=ROOT / "profiles" / "kobra_s1_anycubic_pla.project_settings.json",
+        profile_3f=ROOT / "profiles" / "kobra_s1_anycubic_pla_3f.project_settings.json",
         centre=(125.0, 125.0),          # 250 x 250 mm bed
         # Anycubic Slicer Next tags its own projects "BambuStudio-<OrcaSlicer version>";
         # an older version than the slicer's avoids a "newer 3mf" notice
         app_version="2.0.0",
         filament_map=False),            # one nozzle
 }
-# Plate setting "Other layers filament sequence" = Customize: one range, layers 2 .. end
-# (2147483646 = INT_MAX - 1, the value Bambu Studio's plate dialog writes for "End"),
-# filament 1 (white) before filament 2 (black). Layout: begin end filament... per range.
-OTHER_LAYERS_SEQUENCE = [2, 2147483646, 1, 2]
+# Plate setting "Other layers filament sequence" = Customize. Layout: per range
+# begin, end, filament..., all ranges the same length (ParameterUtils.cpp);
+# 2147483646 = INT_MAX - 1 is what the plate dialog writes for "End".
+END = 2147483646
+POCKET_LAYER = 19   # plate_layers in line_follower_tile.scad: the top plate layer holds the pocket
+# 2 filaments: layers 2 .. end, filament 1 (plate) before 2 (line): one change per tile.
+OTHER_LAYERS_SEQUENCE = [2, END, 1, 2]
 OTHER_LAYERS_SEQUENCE_NUMS = 1
+# 3 filaments (marker fields): layers 2 .. 19 plate, line, marker; from layer 20
+# marker first (still loaded), then line: three changes per tile.
+OTHER_LAYERS_SEQUENCE_3F = [2, POCKET_LAYER, 1, 2, 3, POCKET_LAYER + 1, END, 3, 2, 1]
+OTHER_LAYERS_SEQUENCE_3F_NUMS = 2
+
+# Tiles with swapped colours: filament 1 (plate) black, filament 2 (line) white.
+# Same as INVERSE_PATTERNS in scad/patterns.scad.
+INVERSE = {"curve_inverse"}
+COLOURS = {"normal": ["#FFFFFF", "#000000"], "inverse": ["#000000", "#FFFFFF"],
+           "marker": ["#FFFFFF", "#000000", "#00AE42"]}
+
+
+def tile_kind(d: Path, name: str):
+    """Parts, filament colours and plate filament order of a tile."""
+    if (d / f"{name}_marker.stl").exists():
+        return dict(kind="marker", parts=[("base", 1), ("line", 2), ("marker", 3)], nfil=3,
+                    colours=COLOURS["marker"], seq=OTHER_LAYERS_SEQUENCE_3F, seq_nums=OTHER_LAYERS_SEQUENCE_3F_NUMS)
+    kind = "inverse" if name in INVERSE else "normal"
+    return dict(kind=kind, parts=[("base", 1), ("line", 2)], nfil=2, colours=COLOURS[kind],
+                seq=OTHER_LAYERS_SEQUENCE, seq_nums=OTHER_LAYERS_SEQUENCE_NUMS)
+
+
+def tile_config(printer, tile, cache={}):
+    """Project settings for a printer and tile, or None if the printer has no
+    profile for that many filaments yet."""
+    path = printer["profile"] if tile["nfil"] == 2 else printer.get("profile_3f")
+    if path is None or not path.exists():
+        return None
+    if path not in cache:
+        cache[path] = json.loads(path.read_text())
+    cfg = dict(cache[path])
+    cfg["filament_colour"] = list(tile["colours"])
+    return cfg
 
 
 def load_reference():
@@ -69,48 +109,46 @@ def load_reference():
     return mod
 
 
-def model_settings(name, cfg, base_faces, line_faces, printer):
-    """Metadata/model_settings.config: object, parts with extruders, plate settings."""
+def model_settings(name, cfg, part_meshes, printer, tile):
+    """Metadata/model_settings.config: object, parts with extruders, plate settings.
+    part_meshes: [(part name, extruder, mesh)] in object id order 1, 2, ..."""
     cx, cy = printer["centre"]
     mat = "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"
+    obj_id = len(part_meshes) + 1
+    parts = "".join(f'''    <part id="{i}" subtype="normal_part">
+      <metadata key="name" value="{pname}"/>
+      <metadata key="matrix" value="{mat}"/>
+      <metadata key="extruder" value="{ext}"/>
+      <mesh_stat face_count="{len(m.faces)}" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>
+    </part>
+''' for i, (pname, ext, m) in enumerate(part_meshes, start=1))
+    faces = sum(len(m.faces) for _, _, m in part_meshes)
     filament_map = ""
     if printer["filament_map"]:
         filament_map = (f'    <metadata key="filament_map_mode" value="{cfg["filament_map_mode"]}"/>\n'
                         f'    <metadata key="filament_maps" value="{" ".join(cfg["filament_map"])}"/>\n')
     return f'''<?xml version="1.0" encoding="UTF-8"?>
 <config>
-  <object id="3">
+  <object id="{obj_id}">
     <metadata key="name" value="{name}"/>
     <metadata key="extruder" value="1"/>
-    <metadata face_count="{base_faces + line_faces}"/>
-    <part id="1" subtype="normal_part">
-      <metadata key="name" value="base"/>
-      <metadata key="matrix" value="{mat}"/>
-      <metadata key="extruder" value="1"/>
-      <mesh_stat face_count="{base_faces}" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>
-    </part>
-    <part id="2" subtype="normal_part">
-      <metadata key="name" value="line"/>
-      <metadata key="matrix" value="{mat}"/>
-      <metadata key="extruder" value="2"/>
-      <mesh_stat face_count="{line_faces}" edges_fixed="0" degenerate_facets="0" facets_removed="0" facets_reversed="0" backwards_edges="0"/>
-    </part>
-  </object>
+    <metadata face_count="{faces}"/>
+{parts}  </object>
   <plate>
     <metadata key="plater_id" value="1"/>
     <metadata key="plater_name" value=""/>
     <metadata key="locked" value="false"/>
-    <metadata key="other_layers_print_sequence" value="{" ".join(map(str, OTHER_LAYERS_SEQUENCE))}"/>
-    <metadata key="other_layers_print_sequence_nums" value="{OTHER_LAYERS_SEQUENCE_NUMS}"/>
+    <metadata key="other_layers_print_sequence" value="{" ".join(map(str, tile["seq"]))}"/>
+    <metadata key="other_layers_print_sequence_nums" value="{tile["seq_nums"]}"/>
 {filament_map}    <metadata key="gcode_file" value=""/>
     <model_instance>
-      <metadata key="object_id" value="3"/>
+      <metadata key="object_id" value="{obj_id}"/>
       <metadata key="instance_id" value="0"/>
       <metadata key="identify_id" value="101"/>
     </model_instance>
   </plate>
   <assemble>
-   <assemble_item object_id="3" instance_id="0" transform="1 0 0 0 1 0 0 0 1 {cx} {cy} 0" offset="0 0 0"/>
+   <assemble_item object_id="{obj_id}" instance_id="0" transform="1 0 0 0 1 0 0 0 1 {cx} {cy} 0" offset="0 0 0"/>
   </assemble>
 </config>
 '''
@@ -127,20 +165,42 @@ def slice_info(version):
 '''
 
 
-def write_project_3mf(write_3mf, path, name, base, line, cfg, printer):
+def _add_parts(model: bytes, objects: bytes, extra_meshes, mesh_xml):
+    """Add meshes 3, 4, ... to the two-part 3MF written by linetiles.write_3mf:
+    mesh objects into 3D/Objects/object_1.model, components into the assembly
+    object, which moves from id 3 to id len(parts) + 1."""
+    n_parts = 2 + len(extra_meshes)
+    new_objs = "".join(mesh_xml(m, 3 + i) for i, m in enumerate(extra_meshes)).encode()
+    objects = objects.replace(b" </resources>", new_objs + b" </resources>", 1)
+    comp = re.search(rb'    <component p:path="/3D/Objects/object_1.model" objectid="2"[^\n]*\n', model).group(0)
+    new_comps = b"".join(re.sub(rb'objectid="2" p:UUID="[^"]+"',
+                                f'objectid="{3 + i}" p:UUID="{uuid.uuid4()}"'.encode(), comp)
+                         for i in range(len(extra_meshes)))
+    model = model.replace(comp, comp + new_comps, 1)
+    model = model.replace(b'<object id="3" ', f'<object id="{n_parts + 1}" '.encode(), 1)
+    model = re.sub(rb'<item objectid="3" ', f'<item objectid="{n_parts + 1}" '.encode(), model, count=1)
+    return model, objects
+
+
+def write_project_3mf(ref, path, name, part_meshes, cfg, printer, tile):
     version = printer["app_version"] or cfg["version"]
+    base, line = part_meshes[0][2], part_meshes[1][2]
+    extra = [m for _, _, m in part_meshes[2:]]
     with tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / "raw.3mf"
-        write_3mf(str(raw), name, base, line, plate_center=printer["centre"])
+        ref.write_3mf(str(raw), name, base, line, plate_center=printer["centre"])
         with zipfile.ZipFile(raw) as zin, zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zout:
-            for item in zin.infolist():
-                data = zin.read(item.filename)
-                if item.filename == "3D/3dmodel.model":
+            files = {i.filename: zin.read(i.filename) for i in zin.infolist()}
+            if extra:
+                files["3D/3dmodel.model"], files["3D/Objects/object_1.model"] = _add_parts(
+                    files["3D/3dmodel.model"], files["3D/Objects/object_1.model"], extra, ref._mesh_xml)
+            for fname, data in files.items():
+                if fname == "3D/3dmodel.model":
                     # declare the Bambu Studio version the settings were made with
                     data = re.sub(rb"BambuStudio-[0-9.]+", f"BambuStudio-{version}".encode(), data)
-                elif item.filename == "Metadata/model_settings.config":
-                    data = model_settings(name, cfg, len(base.faces), len(line.faces), printer).encode()
-                zout.writestr(item.filename, data)
+                elif fname == "Metadata/model_settings.config":
+                    data = model_settings(name, cfg, part_meshes, printer, tile).encode()
+                zout.writestr(fname, data)
             zout.writestr("Metadata/project_settings.config", json.dumps(cfg, indent=4, sort_keys=True))
             zout.writestr("Metadata/slice_info.config", slice_info(version))
             zout.writestr("Metadata/filament_sequence.json",
@@ -156,17 +216,24 @@ def main(argv=None):
     args = ap.parse_args(argv)
     out = Path(args.out)
     printers = {k: PRINTERS[k] for k in (args.printer or PRINTERS)}
-    cfgs = {k: json.loads(p["profile"].read_text()) for k, p in printers.items()}
-    write_3mf = load_reference().write_3mf
+    ref = load_reference()
     names = args.patterns or sorted(p.name for p in out.iterdir() if (p / f"{p.name}_base.stl").exists())
     for name in names:
         d = out / name
-        base = trimesh.load(d / f"{name}_base.stl", force="mesh")
-        line = trimesh.load(d / f"{name}_line.stl", force="mesh")
+        tile = tile_kind(d, name)
+        part_meshes = [(pn, ext, trimesh.load(d / f"{name}_{pn}.stl", force="mesh")) for pn, ext in tile["parts"]]
+        made, skipped = [], []
         for key, printer in printers.items():
-            write_project_3mf(write_3mf, d / f"{name}_{key}.3mf", name, base, line, cfgs[key], printer)
-        print(f"  {name}: {', '.join(f'{name}_{k}.3mf' for k in printers)}  "
-              f"base {len(base.faces)} / line {len(line.faces)} triangles")
+            cfg = tile_config(printer, tile)
+            target = d / f"{name}_{key}.3mf"
+            if cfg is None:
+                skipped.append(key)
+                continue
+            write_project_3mf(ref, target, name, part_meshes, cfg, printer, tile)
+            made.append(target.name)
+        print(f"  {name} ({tile['kind']}): {', '.join(made)}  "
+              + " / ".join(f"{pn} {len(m.faces)}" for pn, _, m in part_meshes) + " triangles"
+              + (f"  SKIPPED {', '.join(skipped)}: no {tile['nfil']}-filament profile" if skipped else ""))
     return 0
 
 

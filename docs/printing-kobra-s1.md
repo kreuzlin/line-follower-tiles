@@ -53,6 +53,14 @@ Next (source code), not yet in the slicer itself:
 [#11](https://github.com/kreuzlin/line-follower-tiles/issues/11). If the slicer shows
 something different from the table, please note it there.
 
+## Special tiles
+
+- **`curve_inverse`** (white line on a black plate): filament 1 is **black** (plate),
+  filament 2 **white** (line). Map the slots that way round when sending the print.
+- **`crossing_marker`** (green turn marker): three filaments, 1 white, 2 black, 3 **green**
+  (part `marker`). Three filament changes: in layer 19 white, black, green; in layer 20
+  green, then black.
+
 ## Fallback: STLs with manual settings
 
 Use this only if the 3MF does not open as expected.

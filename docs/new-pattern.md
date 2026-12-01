@@ -19,6 +19,7 @@ tile centre (0, 0), ports N (0, 20), E (20, 0), S (0, −20), W (−20, 0)).
 | `spoke(port, length)` | straight line from a port towards the centre |
 | `ring(centre, r)` | ring with centreline radius r, width 6 |
 | `rect(p0, p1)` | filled axis-parallel rectangle (e.g. a stop bar) |
+| `marker(p0, p1)` | coloured marker field: own part `marker`, filament 3 (green), same heights as the line (ADR 0013) |
 
 ## Turtle commands
 

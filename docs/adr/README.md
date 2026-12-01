@@ -16,3 +16,4 @@ Format: Context, Decision, Consequences, Status. Numbered in order of creation.
 | [0010](0010-print-ready-3mf-projects.md) | Print-ready 3MF projects with embedded Bambu Studio settings, prime tower off |
 | [0011](0011-line-half-inlaid.md) | Line half inlaid: 1 layer in the plate, 1 layer raised |
 | [0012](0012-kobra-s1-3mf-and-printer-in-file-name.md) | Print-ready 3MFs for the Anycubic Kobra S1, printer name in the file name |
+| [0013](0013-new-tiles-marker-part-inverse-colours.md) | Nine new tiles, a marker part for a third colour, inverse colours |
