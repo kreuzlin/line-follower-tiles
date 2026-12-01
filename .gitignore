@@ -7,3 +7,6 @@ __pycache__/
 Puzzle_Straight.stl
 Puzzle_Turn.stl
 _incoming/
+
+# reports from Claude Code (read by Claude in chat, not committed)
+Claude outputs/
