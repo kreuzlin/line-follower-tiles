@@ -1,5 +1,8 @@
 # Printing on the Bambu Lab X2D
 
+For the Bambu Lab X2D and Bambu Studio. Use the files ending in **`_bambu_x2d.3mf`**.
+For the Anycubic Kobra S1 see [printing-kobra-s1.md](printing-kobra-s1.md).
+
 Each tile is one object with two parts: **base** (white plate, 19 layers = 3.8 mm, with
 a pocket in the shape of the line in its top layer) and **line** (black, 2 layers =
 3.6 .. 4.0 mm: 1 layer in the pocket, 1 layer above the plate; ADR 0011). The printer
@@ -12,7 +15,7 @@ The files are already at final size (218.88 x 218.88 mm). **Do not scale them.**
 
 1. Load white PLA and black PLA into the AMS. Use **matte black** if you can: glossy
    black can reflect like white for some sensors ([#7](https://github.com/kreuzlin/line-follower-tiles/issues/7)).
-2. Open `tiles/<name>/<name>.3mf` in Bambu Studio.
+2. Open `tiles/<name>/<name>_bambu_x2d.3mf` in Bambu Studio.
 3. Slice and print. When sending, map filament 1 to the white and filament 2 to the
    black AMS slot.
 

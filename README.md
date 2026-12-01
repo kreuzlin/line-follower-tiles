@@ -22,16 +22,24 @@ every other tile in any rotation.
 
 ## Quick start: print a tile
 
-1. Pick a tile in [`tiles/`](tiles), e.g. `tiles/curve/curve.3mf`.
-2. Open it in Bambu Studio. Printer (X2D 0.4), filaments (white / black PLA on the main
-   nozzle), plate (Textured PEI) and print settings are already set in the file.
-3. Slice and print. **Do not scale.**
+Every tile folder in [`tiles/`](tiles) has one ready-to-print 3MF per printer; the
+printer is in the file name:
 
-Details and the fallback via STLs: [docs/printing.md](docs/printing.md).
+| Printer | Slicer | File | Guide |
+|---|---|---|---|
+| Bambu Lab X2D | Bambu Studio | `tiles/<name>/<name>_bambu_x2d.3mf` | [docs/printing.md](docs/printing.md) |
+| Anycubic Kobra S1 | Anycubic Slicer Next | `tiles/<name>/<name>_anycubic_kobra_s1.3mf` | [docs/printing-kobra-s1.md](docs/printing-kobra-s1.md) |
+
+1. Open the file for your printer as a project (e.g. `tiles/curve/curve_anycubic_kobra_s1.3mf`).
+   Printer, filaments (white / black PLA), plate and print settings are already set.
+2. Slice and print. **Do not scale, do not paint the line**: it is its own part.
+
+The guides also describe the fallback via the two STLs.
 
 ## Documentation
 
 - [docs/printing.md](docs/printing.md): printing on the Bambu Lab X2D
+- [docs/printing-kobra-s1.md](docs/printing-kobra-s1.md): printing on the Anycubic Kobra S1
 - [docs/new-pattern.md](docs/new-pattern.md): add a pattern, design rules
 - [docs/geometry.md](docs/geometry.md): geometry specification with sketch
 - [docs/adr/](docs/adr): architecture decision records
@@ -46,12 +54,13 @@ Details and the fallback via STLs: [docs/printing.md](docs/printing.md).
 | `scad/lib/` | outline, turtle and stroke, tile parts |
 | `scad/overview.scad` | all tiles side by side |
 | `scripts/export.sh` | export STLs, PNGs, overview with the OpenSCAD CLI |
-| `scripts/make_3mf.py` | Bambu Studio 3MF per tile |
+| `scripts/make_3mf.py` | print-ready 3MF per tile and printer |
 | `scripts/check_tiles.py` | checks against spec, reference, design rules, fit |
 | `scripts/check_3mf.py` | checks the print settings embedded in the 3MFs |
-| `scripts/make_print_profile.py` | builds the embedded Bambu Studio settings from the system profiles (macOS) |
-| `profiles/` | embedded project settings (X2D, Generic PLA) and how they were made |
-| `tiles/<name>/` | print files: `<name>_base.stl`, `<name>_line.stl`, `<name>.3mf`, `<name>.png` |
+| `scripts/make_print_profile.py` | builds the embedded X2D settings from the Bambu Studio system profiles (macOS) |
+| `scripts/make_kobra_s1_profile.py` | builds the embedded Kobra S1 settings from the Anycubic Slicer Next system profiles |
+| `profiles/` | embedded project settings (X2D Generic PLA, Kobra S1 Anycubic PLA) and how they were made |
+| `tiles/<name>/` | print files: `<name>_bambu_x2d.3mf`, `<name>_anycubic_kobra_s1.3mf`, `<name>_base.stl`, `<name>_line.stl`, `<name>.png` |
 | `reference/` | earlier Python generator and its tiles (test reference, unchanged) |
 
 ## Building
@@ -65,7 +74,8 @@ make             # export all tiles to out/, check, build and check 3MFs
 make publish     # same, then copy to tiles/ (only if the check passes)
 make raised      # variant: line fully on top (0.4 mm step) into out/raised
 make inlay       # variant: flush line into out/inlay
-make profile     # rebuild profiles/ from Bambu Studio (macOS, Bambu Studio installed)
+make profile     # rebuild the X2D profile from Bambu Studio (macOS, Bambu Studio installed)
+make profile-kobra-s1 ASN=/path/to/AnycubicSlicerNext   # rebuild the Kobra S1 profile
 ```
 
 Single tile, other parameters:

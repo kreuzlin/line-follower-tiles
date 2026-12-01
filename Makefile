@@ -6,7 +6,7 @@
 PYTHON  ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 OUT     ?= out
 
-.PHONY: all export check 3mf check3mf publish raised inlay clean venv profile
+.PHONY: all export check 3mf check3mf publish raised inlay clean venv profile profile-kobra-s1
 
 all: check check3mf
 
@@ -26,12 +26,17 @@ check3mf: 3mf
 profile:
 	$(PYTHON) scripts/make_print_profile.py
 
+# Rebuild the embedded Kobra S1 settings from a checkout of ANYCUBIC-3D/AnycubicSlicerNext
+# (see scripts/make_kobra_s1_profile.py): make profile-kobra-s1 ASN=/path/to/checkout
+profile-kobra-s1:
+	$(PYTHON) scripts/make_kobra_s1_profile.py $(ASN)/resources/profiles/Anycubic
+
 # Copy the print files to tiles/ - prerequisites make sure the checks passed first.
 publish: check check3mf
 	rm -rf tiles && mkdir -p tiles
 	cp $(OUT)/overview.png tiles/
 	for d in $(OUT)/*/; do n=$$(basename $$d); [ -f $$d/$${n}_base.stl ] || continue; \
-	  mkdir -p tiles/$$n; cp $$d/$${n}_base.stl $$d/$${n}_line.stl $$d/$$n.3mf $$d/$$n.png tiles/$$n/; done
+	  mkdir -p tiles/$$n; cp $$d/$${n}_base.stl $$d/$${n}_line.stl $$d/$${n}_*.3mf $$d/$$n.png tiles/$$n/; done
 	@echo "tiles/ updated"
 
 raised:
