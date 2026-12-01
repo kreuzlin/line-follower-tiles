@@ -4,20 +4,22 @@ check_3mf.py - verify the print settings and geometry embedded in the tile 3MFs.
 
     python3 scripts/check_3mf.py [--dir tiles] [pattern ...]
 
-For every DIR/<name>/<name>.3mf:
-  * the Bambu project files are present
-  * Metadata/project_settings.config has the target values (EXPECTED below):
-    printer X2D 0.4, process 0.20mm Standard with the fast changes, two PLA
-    filaments white/black, manual filament map with both on the main nozzle
-    (extruder 1 = direct drive, full bed), prime tower off, Textured PEI plate
+For every DIR/<name>/<name>_<printer>.3mf (printers: see PRINTERS in make_3mf.py):
+  * the project files are present
+  * Metadata/project_settings.config has the target values (COMMON + the
+    printer's entry in EXPECTED below): process 0.20 mm with the fast
+    changes, two PLA filaments white/black, prime tower off, Textured PEI
+    plate; X2D: manual filament map with both on the main nozzle
+    (extruder 1 = direct drive, full bed)
   * every per-filament list has exactly two entries
+  * the settings equal the committed profiles/*.project_settings.json
   * model_settings.config: one object, parts "base" (filament 1) and
-    "line" (filament 2), plate with filament_map_mode Manual and maps "1 1",
-    and the custom filament order for layers 2 .. end: filament 1, then 2
-    (the top plate layer prints white, then the black line; ADR 0011)
+    "line" (filament 2), the custom filament order for layers 2 .. end:
+    filament 1, then 2 (the top plate layer prints white, then the black
+    line; ADR 0011); X2D: plate filament_map_mode Manual and maps "1 1"
   * geometry: plate and line are whole layers of layer_height (plate 19 x
     0.2 = 0 .. 3.8 mm, line 1 layer inlaid + 1 raised = 3.6 .. 4.0 mm),
-    placed fully inside the printable area of the main nozzle
+    placed fully inside the printable area (X2D: of the main nozzle)
 """
 from __future__ import annotations
 
@@ -32,24 +34,39 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from make_3mf import PRINTERS  # noqa: E402
 NS = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
 
-FILAMENT = "Generic PLA @BBL X2D 0.4 nozzle"
+X2D_FILAMENT = "Generic PLA @BBL X2D 0.4 nozzle"
+S1_FILAMENT = "Anycubic PLA @Anycubic Kobra S1 0.4 nozzle"
 EXPECTED = {
-    "printer_settings_id": "Bambu Lab X2D 0.4 nozzle",
-    "printer_model": "Bambu Lab X2D",
-    "print_settings_id": "0.20mm Standard @BBL X2D",
-    "filament_settings_id": [FILAMENT, FILAMENT],
+    "bambu_x2d": {
+        "printer_settings_id": "Bambu Lab X2D 0.4 nozzle",
+        "printer_model": "Bambu Lab X2D",
+        "print_settings_id": "0.20mm Standard @BBL X2D",
+        "filament_settings_id": [X2D_FILAMENT, X2D_FILAMENT],
+        "filament_map_mode": "Manual",
+        "filament_map": ["1", "1"],
+        "master_extruder_id": "1",
+        "enable_wrapping_detection": "0",
+    },
+    "anycubic_kobra_s1": {
+        "printer_settings_id": "Anycubic Kobra S1 0.4 nozzle",
+        "printer_model": "Anycubic Kobra S1",
+        "print_settings_id": "0.20mm Standard @Anycubic Kobra S1 0.4 nozzle",
+        "filament_settings_id": [S1_FILAMENT, S1_FILAMENT],
+        "printable_area": ["0x0", "250x0", "250x250", "0x250"],
+        "single_extruder_multi_material": "1",
+    },
+}
+COMMON = {
     "filament_type": ["PLA", "PLA"],
     "filament_colour": ["#FFFFFF", "#000000"],
-    "filament_map_mode": "Manual",
-    "filament_map": ["1", "1"],
-    "master_extruder_id": "1",
     "curr_bed_type": "Textured PEI Plate",
     "enable_prime_tower": "0",
     "flush_into_infill": "0",
     "flush_into_objects": "0",
-    "enable_wrapping_detection": "0",
     "timelapse_type": "0",
     "layer_height": "0.2",
     "initial_layer_print_height": "0.2",
@@ -94,20 +111,24 @@ def build_offset(z):
     return np.array(t[9:12])
 
 
-def check(path: Path):
+def check(path: Path, key: str):
     errs = []
+    printer = PRINTERS[key]
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
         errs += [f"missing {f}" for f in REQUIRED_FILES if f not in names]
         if errs:
             return errs, {}
         cfg = json.loads(z.read("Metadata/project_settings.config"))
-        for k, want in EXPECTED.items():
+        for k, want in {**COMMON, **EXPECTED[key]}.items():
             if cfg.get(k) != want:
                 errs.append(f"{k} = {cfg.get(k)!r}, expected {want!r}")
-        # the main nozzle: extruder 1 must be the direct drive one with the full bed
-        if cfg.get("extruder_type", [None])[0] != "Direct Drive":
-            errs.append(f"extruder 1 is {cfg.get('extruder_type')}, expected Direct Drive first")
+        if cfg != json.loads(printer["profile"].read_text()):
+            errs.append(f"settings differ from {printer['profile'].relative_to(ROOT)}")
+        if printer["filament_map"]:
+            # the main nozzle: extruder 1 must be the direct drive one with the full bed
+            if cfg.get("extruder_type", [None])[0] != "Direct Drive":
+                errs.append(f"extruder 1 is {cfg.get('extruder_type')}, expected Direct Drive first")
         short = [k for k, v in cfg.items() if k.startswith("filament_") and isinstance(v, list)
                  and k not in NOT_PER_FILAMENT and len(v) != 2]
         if short:
@@ -120,14 +141,15 @@ def check(path: Path):
         if len(objs) != 1 or parts != {"base": "1", "line": "2"}:
             errs.append(f"objects/parts {len(objs)} {parts}, expected 1 object, base=1, line=2")
         plate = {m.get("key"): m.get("value") for m in ms.find("plate").findall("metadata")}
-        if plate.get("filament_map_mode") != "Manual" or plate.get("filament_maps") != "1 1":
+        if printer["filament_map"] and (plate.get("filament_map_mode") != "Manual" or plate.get("filament_maps") != "1 1"):
             errs.append(f"plate filament map {plate.get('filament_map_mode')!r} {plate.get('filament_maps')!r}")
         for k, want in PLATE_SEQUENCE.items():
             if plate.get(k) != want:
                 errs.append(f"plate {k} = {plate.get(k)!r}, expected {want!r}")
         app = re.search(rb'name="Application">([^<]+)<', z.read("3D/3dmodel.model"))
-        if not app or app.group(1).decode() != f"BambuStudio-{cfg.get('version')}":
-            errs.append(f"Application {app and app.group(1)!r} does not match settings version {cfg.get('version')}")
+        want_app = f"BambuStudio-{printer['app_version'] or cfg.get('version')}"
+        if not app or app.group(1).decode() != want_app:
+            errs.append(f"Application {app and app.group(1)!r}, expected {want_app!r}")
 
         lh = float(cfg["layer_height"])
         off = build_offset(z)
@@ -152,14 +174,16 @@ def check(path: Path):
         allz = np.unique(np.round(np.concatenate([bz, lz]), 4))
         if any(abs(v / lh - round(v / lh)) > 1e-3 for v in allz):
             errs.append("heights not on the layer grid")
-        # placement: inside the main nozzle's area and the bed
+        # placement: inside the printable area (X2D: of the main nozzle)
         pts = np.vstack([base, line])[:, :2] + off[:2]
         x0, y0 = pts.min(axis=0)
         x1, y1 = pts.max(axis=0)
         info["bbox_mm"] = [round(float(v), 2) for v in (x0, y0, x1, y1)]
-        ax0, ay0, ax1, ay1 = parse_area(cfg["extruder_printable_area"][0])
+        area = (cfg["extruder_printable_area"][0] if "extruder_printable_area" in cfg
+                else ",".join(cfg["printable_area"]))
+        ax0, ay0, ax1, ay1 = parse_area(area)
         if x0 < ax0 or y0 < ay0 or x1 > ax1 or y1 > ay1:
-            errs.append(f"tile {info['bbox_mm']} outside the main nozzle area {cfg['extruder_printable_area'][0]}")
+            errs.append(f"tile {info['bbox_mm']} outside the printable area {area}")
     return errs, info
 
 
@@ -169,20 +193,24 @@ def main(argv=None):
     ap.add_argument("--dir", default=str(ROOT / "tiles"), help="folder with <name>/<name>.3mf (default tiles/)")
     args = ap.parse_args(argv)
     d = Path(args.dir)
-    names = args.patterns or sorted(p.name for p in d.iterdir() if (p / f"{p.name}.3mf").exists())
+    names = args.patterns or sorted(p.name for p in d.iterdir() if (p / f"{p.name}_base.stl").exists())
     if not names:
-        print(f"no 3MFs in {d}", file=sys.stderr)
+        print(f"no tiles in {d}", file=sys.stderr)
         return 1
-    failed = 0
-    print(f"{'tile':13s} {'status':6s} base z        line z        layers   bbox on plate (mm)")
+    failed = total = 0
+    print(f"{'tile':13s} {'printer':18s} {'status':6s} base z        line z        layers   bbox on plate (mm)")
     for n in names:
-        errs, info = check(d / n / f"{n}.3mf")
-        failed += bool(errs)
-        print(f"{n:13s} {'FAIL' if errs else 'PASS':6s} {str(info.get('base_z')):13s} {str(info.get('line_z')):13s} "
-              f"{info.get('layers', ''):8s} {info.get('bbox_mm')}")
-        for e in errs:
-            print(f"    ERROR {e}")
-    print(f"{len(names) - failed}/{len(names)} 3MFs pass ({len(EXPECTED)} project settings + {len(PLATE_SEQUENCE) + 2} plate settings checked per file)")
+        for key in PRINTERS:
+            total += 1
+            path = d / n / f"{n}_{key}.3mf"
+            errs, info = check(path, key) if path.exists() else ([f"missing {path.name}"], {})
+            failed += bool(errs)
+            print(f"{n:13s} {key:18s} {'FAIL' if errs else 'PASS':6s} {str(info.get('base_z')):13s} "
+                  f"{str(info.get('line_z')):13s} {info.get('layers', ''):8s} {info.get('bbox_mm')}")
+            for e in errs:
+                print(f"    ERROR {e}")
+    print(f"{total - failed}/{total} 3MFs pass (per file: settings vs. target values and committed profile, "
+          f"parts, plate filament order, geometry, placement)")
     return 1 if failed else 0
 
 
