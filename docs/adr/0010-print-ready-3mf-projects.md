@@ -10,7 +10,7 @@ the printer, filaments, plate and process, put both filaments on the main nozzle
 256 mm plate there is no room for a 35 mm tower next to the tile.
 
 ## Decision
-Every `tiles/<name>/<name>.3mf` is a Bambu Studio project with
+Every `tiles/<name>/<name>.3mf` (since ADR 0012: `<name>_bambu_x2d.3mf`) is a Bambu Studio project with
 `Metadata/project_settings.config`:
 
 - Source: the installed Bambu Studio 02.09.02.62 system profiles, flattened

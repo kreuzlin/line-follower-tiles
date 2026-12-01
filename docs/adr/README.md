@@ -15,3 +15,4 @@ Format: Context, Decision, Consequences, Status. Numbered in order of creation.
 | [0009](0009-plate-thickness-whole-layers.md) | Plate thickness 3.8 mm, in whole layers |
 | [0010](0010-print-ready-3mf-projects.md) | Print-ready 3MF projects with embedded Bambu Studio settings, prime tower off |
 | [0011](0011-line-half-inlaid.md) | Line half inlaid: 1 layer in the plate, 1 layer raised |
+| [0012](0012-kobra-s1-3mf-and-printer-in-file-name.md) | Print-ready 3MFs for the Anycubic Kobra S1, printer name in the file name |

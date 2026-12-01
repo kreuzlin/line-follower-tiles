@@ -1,5 +1,26 @@
 # Embedded print settings
 
+| File | Printer | Embedded in |
+|---|---|---|
+| `x2d_generic_pla.project_settings.json` | Bambu Lab X2D, Generic PLA | `tiles/<name>/<name>_bambu_x2d.3mf` |
+| `kobra_s1_anycubic_pla.project_settings.json` | Anycubic Kobra S1, Anycubic PLA | `tiles/<name>/<name>_anycubic_kobra_s1.3mf` |
+
+## Anycubic Kobra S1
+
+Built without a slicer binary from the official system profiles of Anycubic Slicer Next
+(ADR 0012):
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse -b develop \
+    https://github.com/ANYCUBIC-3D/AnycubicSlicerNext /tmp/asn
+git -C /tmp/asn sparse-checkout set resources/profiles/Anycubic
+make profile-kobra-s1 ASN=/tmp/asn
+```
+
+`kobra_s1_anycubic_pla.source.json` records the source commit and the changes.
+
+## Bambu Lab X2D
+
 `x2d_generic_pla.project_settings.json` is embedded as `Metadata/project_settings.config`
 in every tile 3MF by `scripts/make_3mf.py` (ADR 0010).
 
