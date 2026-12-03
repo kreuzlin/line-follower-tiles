@@ -37,7 +37,7 @@ Slicer Next:
 | Filament 2 | Anycubic PLA, black → part `line` |
 | Process | 0.20mm Standard @Anycubic Kobra S1 0.4 nozzle, changed: |
 | Layer height | 0.2 mm (first layer 0.2 mm) |
-| Top / bottom shell | 3 / 2 layers (shell thickness minimums 0) |
+| Top / bottom shell | **5** / 2 layers (shell thickness minimums 0; 3 top layers gave an uneven top, ADR 0015) |
 | Walls | 2 |
 | Sparse infill | 15 % |
 | Thick internal bridges | **on**: the bridge layer over the sparse infill as 0.4 mm strands (ADR 0014) |
@@ -73,7 +73,7 @@ Use this only if the 3MF does not open as expected.
 2. Printer **Anycubic Kobra S1 0.4 nozzle**. Filament 1 = white PLA, filament 2 = black
    PLA. Set the part `line` to filament 2.
 3. Process **0.20mm Standard @Anycubic Kobra S1 0.4 nozzle** (layer height 0.2 mm), then:
-   top shell layers 3, top shell thickness 0, bottom shell layers 2, bottom shell
+   top shell layers 5, top shell thickness 0, bottom shell layers 2, bottom shell
    thickness 0, wall loops 2, sparse infill 15 %, thick internal bridges on (Quality),
    supports off, brim none.
 4. **Prime tower: off.**
