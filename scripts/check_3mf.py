@@ -48,6 +48,7 @@ EXPECTED = {
         "filament_map_mode": "Manual",
         "master_extruder_id": "1",
         "enable_wrapping_detection": "0",
+        "top_shell_layers": "3",
     },
     "anycubic_kobra_s1": {
         "printer_settings_id": "Anycubic Kobra S1 0.4 nozzle",
@@ -56,6 +57,7 @@ EXPECTED = {
         "printable_area": ["0x0", "250x0", "250x250", "0x250"],
         "single_extruder_multi_material": "1",
         "thick_internal_bridges": "1",
+        "top_shell_layers": "5",          # ADR 0015
     },
 }
 FILAMENT = {"bambu_x2d": X2D_FILAMENT, "anycubic_kobra_s1": S1_FILAMENT}
@@ -67,7 +69,6 @@ COMMON = {
     "timelapse_type": "0",
     "layer_height": "0.2",
     "initial_layer_print_height": "0.2",
-    "top_shell_layers": "3",
     "top_shell_thickness": "0",
     "bottom_shell_layers": "2",
     "bottom_shell_thickness": "0",

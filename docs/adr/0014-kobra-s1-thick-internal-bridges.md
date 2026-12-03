@@ -1,6 +1,6 @@
 # 0014 Kobra S1: thick internal bridges over the sparse infill
 
-Status: Accepted (2026-12-01); not yet confirmed by a print ([#11](https://github.com/kreuzlin/line-follower-tiles/issues/11))
+Status: Accepted (2026-12-01); the top shell layer count is superseded by [ADR 0015](0015-kobra-s1-five-top-shell-layers.md)
 
 ## Context
 A `wave` tile printed on a Kobra S1 from `wave_anycubic_kobra_s1.3mf` came out with an

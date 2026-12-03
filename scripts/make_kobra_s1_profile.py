@@ -52,8 +52,8 @@ FILAMENT = "Anycubic PLA @Anycubic Kobra S1 0.4 nozzle"
 PROCESS_OVERRIDES = {
     "layer_height": "0.2",            # the tile is built on a 0.2 mm layer grid (ADR 0009)
     "initial_layer_print_height": "0.2",
-    "top_shell_layers": "3",
-    "top_shell_thickness": "0",       # else the profile's 1 mm minimum forces 5 top layers
+    "top_shell_layers": "5",          # vendor default; 3 gave an uneven top on the Kobra S1 (ADR 0015)
+    "top_shell_thickness": "0",       # the layer count alone decides, no thickness minimum
     "bottom_shell_layers": "2",
     "bottom_shell_thickness": "0",
     "wall_loops": "2",

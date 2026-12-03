@@ -130,7 +130,7 @@
     "detect_overhang_wall": "1",
     "detect_thin_wall": "0",
     "different_settings_to_system": [
-        "bottom_shell_layers;brim_type;enable_prime_tower;thick_internal_bridges;top_shell_layers;top_shell_thickness",
+        "bottom_shell_layers;brim_type;enable_prime_tower;thick_internal_bridges;top_shell_thickness",
         "",
         "",
         "",
@@ -972,7 +972,7 @@
     "time_lapse_gcode": "",
     "timelapse_type": "0",
     "top_bottom_infill_wall_overlap": "15%",
-    "top_shell_layers": "3",
+    "top_shell_layers": "5",
     "top_shell_thickness": "0",
     "top_solid_infill_flow_ratio": "1",
     "top_surface_acceleration": "2000",
