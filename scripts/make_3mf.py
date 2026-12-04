@@ -11,7 +11,9 @@ One file per printer in PRINTERS, the printer in the file name:
 Each file holds:
   * one object "<name>" with two parts: "base" on filament 1 (white) and
     "line" on filament 2 (black), centred on plate 1
-    (geometry written by write_3mf() from reference/python/linetiles.py)
+    (geometry written by write_3mf() from reference/python/linetiles.py);
+    the one-colour border piece "edge" (PLAIN): two pieces "edge_1", "edge_2",
+    both on filament 1, no custom filament order
   * Metadata/project_settings.config: printer, process and filaments of the
     printer (profiles/*.project_settings.json, built from the slicer's system
     profiles by scripts/make_print_profile.py (X2D) and
@@ -76,10 +78,22 @@ OTHER_LAYERS_SEQUENCE_3F_NUMS = 2
 INVERSE = {"curve_inverse"}
 COLOURS = {"normal": ["#FFFFFF", "#000000"], "inverse": ["#000000", "#FFFFFF"],
            "marker": ["#FFFFFF", "#000000", "#00AE42"]}
+# One-colour pieces without a line (border piece, ADR 0016): OUT/<name>/<name>_x2.stl holds
+# two pieces laid out for one plate; they become the parts <name>_1 and <name>_2, both on
+# filament 1. The printer's 2-filament profile is used; filament 2 stays unused.
+PLAIN = {"edge"}
+
+
+def is_tile_dir(p: Path):
+    """A folder with the STLs of a tile or of a one-colour piece."""
+    return (p / f"{p.name}_base.stl").exists() or (p.name in PLAIN and (p / f"{p.name}_x2.stl").exists())
 
 
 def tile_kind(d: Path, name: str):
     """Parts, filament colours and plate filament order of a tile."""
+    if name in PLAIN:   # no colour change: the plate keeps the default filament order
+        return dict(kind="plain", parts=[(f"{name}_1", 1), (f"{name}_2", 1)], nfil=2,
+                    colours=COLOURS["normal"], seq=None, seq_nums=None)
     if (d / f"{name}_marker.stl").exists():
         return dict(kind="marker", parts=[("base", 1), ("line", 2), ("marker", 3)], nfil=3,
                     colours=COLOURS["marker"], seq=OTHER_LAYERS_SEQUENCE_3F, seq_nums=OTHER_LAYERS_SEQUENCE_3F_NUMS)
@@ -127,6 +141,9 @@ def model_settings(name, cfg, part_meshes, printer, tile):
     if printer["filament_map"]:
         filament_map = (f'    <metadata key="filament_map_mode" value="{cfg["filament_map_mode"]}"/>\n'
                         f'    <metadata key="filament_maps" value="{" ".join(cfg["filament_map"])}"/>\n')
+    sequence = "" if tile["seq"] is None else (
+        f'    <metadata key="other_layers_print_sequence" value="{" ".join(map(str, tile["seq"]))}"/>\n'
+        f'    <metadata key="other_layers_print_sequence_nums" value="{tile["seq_nums"]}"/>\n')
     return f'''<?xml version="1.0" encoding="UTF-8"?>
 <config>
   <object id="{obj_id}">
@@ -138,9 +155,7 @@ def model_settings(name, cfg, part_meshes, printer, tile):
     <metadata key="plater_id" value="1"/>
     <metadata key="plater_name" value=""/>
     <metadata key="locked" value="false"/>
-    <metadata key="other_layers_print_sequence" value="{" ".join(map(str, tile["seq"]))}"/>
-    <metadata key="other_layers_print_sequence_nums" value="{tile["seq_nums"]}"/>
-{filament_map}    <metadata key="gcode_file" value=""/>
+{sequence}{filament_map}    <metadata key="gcode_file" value=""/>
     <model_instance>
       <metadata key="object_id" value="{obj_id}"/>
       <metadata key="instance_id" value="0"/>
@@ -207,6 +222,22 @@ def write_project_3mf(ref, path, name, part_meshes, cfg, printer, tile):
                           json.dumps({"plate_1": {"nozzle_sequence": [], "optimal_assignment": [], "sequence": []}}))
 
 
+def load_parts(d: Path, name: str, tile):
+    """[(part name, extruder, mesh)] of a tile, in object id order."""
+    if tile["kind"] != "plain":
+        return [(pn, ext, trimesh.load(d / f"{name}_{pn}.stl", force="mesh")) for pn, ext in tile["parts"]]
+    # the two pieces of <name>_x2.stl, front piece first, centred on the origin like a tile
+    pair = trimesh.load(d / f"{name}_x2.stl", force="mesh")
+    pair.merge_vertices()
+    bodies = sorted(pair.split(only_watertight=False), key=lambda b: b.bounds[0][1])
+    if len(bodies) != len(tile["parts"]):
+        raise SystemExit(f"{name}_x2.stl: {len(bodies)} bodies, expected {len(tile['parts'])}")
+    centre = (pair.bounds[0] + pair.bounds[1]) / 2
+    for b in bodies:
+        b.apply_translation([-centre[0], -centre[1], 0])
+    return [(pn, ext, b) for (pn, ext), b in zip(tile["parts"], bodies)]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("patterns", nargs="*")
@@ -217,11 +248,11 @@ def main(argv=None):
     out = Path(args.out)
     printers = {k: PRINTERS[k] for k in (args.printer or PRINTERS)}
     ref = load_reference()
-    names = args.patterns or sorted(p.name for p in out.iterdir() if (p / f"{p.name}_base.stl").exists())
+    names = args.patterns or sorted(p.name for p in out.iterdir() if is_tile_dir(p))
     for name in names:
         d = out / name
         tile = tile_kind(d, name)
-        part_meshes = [(pn, ext, trimesh.load(d / f"{name}_{pn}.stl", force="mesh")) for pn, ext in tile["parts"]]
+        part_meshes = load_parts(d, name, tile)
         made, skipped = [], []
         for key, printer in printers.items():
             cfg = tile_config(printer, tile)

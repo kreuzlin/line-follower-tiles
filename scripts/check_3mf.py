@@ -35,7 +35,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from make_3mf import PRINTERS, tile_config, tile_kind  # noqa: E402
+from make_3mf import PRINTERS, is_tile_dir, tile_config, tile_kind  # noqa: E402
 NS = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"}
 
 X2D_FILAMENT = "Generic PLA @BBL X2D 0.4 nozzle"
@@ -78,6 +78,7 @@ COMMON = {
     "brim_type": "no_brim",
 }
 PLATE_LAYERS, INLAY_LAYERS, RAISED_LAYERS = 19, 1, 1
+EDGE_LAYERS = 2   # outer edge of the border piece (scad/edge_tile.scad)
 REQUIRED_FILES = ["3D/3dmodel.model", "3D/Objects/object_1.model", "Metadata/model_settings.config",
                   "Metadata/project_settings.config", "Metadata/slice_info.config", "[Content_Types].xml"]
 # per-filament lists that legitimately have another length
@@ -148,8 +149,10 @@ def check(path: Path, key: str, tile: dict, expected_cfg: dict):
         if printer["filament_map"] and (plate.get("filament_map_mode") != "Manual"
                                         or plate.get("filament_maps") != " ".join(["1"] * n)):
             errs.append(f"plate filament map {plate.get('filament_map_mode')!r} {plate.get('filament_maps')!r}")
-        plate_sequence = {"other_layers_print_sequence": " ".join(map(str, tile["seq"])),
-                          "other_layers_print_sequence_nums": str(tile["seq_nums"])}
+        plate_sequence = ({"other_layers_print_sequence": None, "other_layers_print_sequence_nums": None}
+                          if tile["seq"] is None else   # one colour: default filament order
+                          {"other_layers_print_sequence": " ".join(map(str, tile["seq"])),
+                           "other_layers_print_sequence_nums": str(tile["seq_nums"])})
         for k, want in plate_sequence.items():
             if plate.get(k) != want:
                 errs.append(f"plate {k} = {plate.get(k)!r}, expected {want!r}")
@@ -166,25 +169,24 @@ def check(path: Path, key: str, tile: dict, expected_cfg: dict):
         if base is None or line is None or len(m) != len(tile["parts"]):
             errs.append(f"meshes {sorted(m)} found, expected {len(tile['parts'])} (1 base, 2 line, 3 marker)")
             return errs, info
-        if n == 3:
+        if tile["kind"] == "plain":
+            # two equal one-colour pieces: plate thickness, sloping down to the outer edge
+            for i, v in enumerate((base, line), start=1):
+                if abs(v[:, 2].min()) > 1e-3 or abs(v[:, 2].max() - PLATE_LAYERS * lh) > 1e-3:
+                    errs.append(f"piece {i} z {v[:, 2].min():.3f}..{v[:, 2].max():.3f}, expected 0..{PLATE_LAYERS * lh:.2f}")
+                if not np.any(np.abs(v[:, 2] - EDGE_LAYERS * lh) < 1e-3):
+                    errs.append(f"piece {i} has no outer edge at {EDGE_LAYERS * lh:.2f} mm")
+            size = [base.max(axis=0) - base.min(axis=0), line.max(axis=0) - line.min(axis=0)]
+            if np.abs(size[0] - size[1]).max() > 1e-3:
+                errs.append(f"the two pieces differ in size: {size[0].round(3)} / {size[1].round(3)}")
+            info = dict(base_z=[round(float(base[:, 2].min()), 3), round(float(base[:, 2].max()), 3)],
+                        line_z="one colour", layers=f"{base[:, 2].max() / lh:g} x2")
+        elif n == 3:
             mz = m["3"][:, 2]
             if abs(mz.min() - line[:, 2].min()) > 1e-3 or abs(mz.max() - line[:, 2].max()) > 1e-3:
                 errs.append(f"marker z {mz.min():.3f}..{mz.max():.3f} differs from the line")
-        bz, lz = base[:, 2], line[:, 2]
-        plate_z, line_z = (0.0, PLATE_LAYERS * lh), ((PLATE_LAYERS - INLAY_LAYERS) * lh, (PLATE_LAYERS + RAISED_LAYERS) * lh)
-        info = dict(base_z=[round(float(bz.min()), 3), round(float(bz.max()), 3)],
-                    line_z=[round(float(lz.min()), 3), round(float(lz.max()), 3)],
-                    layers=f"{bz.max() / lh:g} / {(lz.max() - lz.min()) / lh:g}")
-        if abs(bz.min() - plate_z[0]) > 1e-3 or abs(bz.max() - plate_z[1]) > 1e-3:
-            errs.append(f"plate z {bz.min():.3f}..{bz.max():.3f}, expected {plate_z[0]:.2f}..{plate_z[1]:.2f}")
-        if abs(lz.min() - line_z[0]) > 1e-3 or abs(lz.max() - line_z[1]) > 1e-3:
-            errs.append(f"line z {lz.min():.3f}..{lz.max():.3f}, expected {line_z[0]:.2f}..{line_z[1]:.2f}")
-        # pocket: the base has vertices at the bottom of the pocket (3.6 mm)
-        if INLAY_LAYERS and not np.any(np.abs(bz - line_z[0]) < 1e-3):
-            errs.append(f"no pocket in the base at {line_z[0]:.2f} mm")
-        allz = np.unique(np.round(np.concatenate([bz, lz]), 4))
-        if any(abs(v / lh - round(v / lh)) > 1e-3 for v in allz):
-            errs.append("heights not on the layer grid")
+        if tile["kind"] != "plain":
+            errs += check_heights(base, line, lh, info)
         # placement: inside the printable area (X2D: of the main nozzle)
         pts = np.vstack(list(m.values()))[:, :2] + off[:2]
         x0, y0 = pts.min(axis=0)
@@ -198,13 +200,34 @@ def check(path: Path, key: str, tile: dict, expected_cfg: dict):
     return errs, info
 
 
+def check_heights(base, line, lh, info):
+    """Plate and line of a tile: whole layers, pocket for the inlaid line layer."""
+    errs = []
+    bz, lz = base[:, 2], line[:, 2]
+    plate_z, line_z = (0.0, PLATE_LAYERS * lh), ((PLATE_LAYERS - INLAY_LAYERS) * lh, (PLATE_LAYERS + RAISED_LAYERS) * lh)
+    info.update(base_z=[round(float(bz.min()), 3), round(float(bz.max()), 3)],
+                line_z=[round(float(lz.min()), 3), round(float(lz.max()), 3)],
+                layers=f"{bz.max() / lh:g} / {(lz.max() - lz.min()) / lh:g}")
+    if abs(bz.min() - plate_z[0]) > 1e-3 or abs(bz.max() - plate_z[1]) > 1e-3:
+        errs.append(f"plate z {bz.min():.3f}..{bz.max():.3f}, expected {plate_z[0]:.2f}..{plate_z[1]:.2f}")
+    if abs(lz.min() - line_z[0]) > 1e-3 or abs(lz.max() - line_z[1]) > 1e-3:
+        errs.append(f"line z {lz.min():.3f}..{lz.max():.3f}, expected {line_z[0]:.2f}..{line_z[1]:.2f}")
+    # pocket: the base has vertices at the bottom of the pocket (3.6 mm)
+    if INLAY_LAYERS and not np.any(np.abs(bz - line_z[0]) < 1e-3):
+        errs.append(f"no pocket in the base at {line_z[0]:.2f} mm")
+    allz = np.unique(np.round(np.concatenate([bz, lz]), 4))
+    if any(abs(v / lh - round(v / lh)) > 1e-3 for v in allz):
+        errs.append("heights not on the layer grid")
+    return errs
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("patterns", nargs="*")
     ap.add_argument("--dir", default=str(ROOT / "tiles"), help="folder with <name>/<name>.3mf (default tiles/)")
     args = ap.parse_args(argv)
     d = Path(args.dir)
-    names = args.patterns or sorted(p.name for p in d.iterdir() if (p / f"{p.name}_base.stl").exists())
+    names = args.patterns or sorted(p.name for p in d.iterdir() if is_tile_dir(p))
     if not names:
         print(f"no tiles in {d}", file=sys.stderr)
         return 1

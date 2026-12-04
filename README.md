@@ -41,6 +41,26 @@ Two tiles need attention when loading the filaments (ADR 0013):
 - `crossing_marker` (green turn marker): a third filament, **green PLA**, for the part
   `marker`. Kobra S1 file available; the X2D file follows ([#14](https://github.com/kreuzlin/line-follower-tiles/issues/14)).
 
+## Border piece
+
+![Border pieces on two tiles](docs/img/edge_piece.png)
+
+[`tiles/edge/`](tiles/edge) holds a white border piece for the outside of a course (blue in
+the picture only to tell it apart): as long as a tile, half a tile deep (95.8 mm), 3.8 mm
+thick, and the outer 28.8 mm slope down to a 0.4 mm edge. The long side has the same
+connectors as a tile edge and fits any side of any tile; the short sides join the border
+pieces to each other. One colour, no line (ADR 0016).
+
+Two pieces fit on one plate (205 x 224 mm):
+
+| Printer | File |
+|---|---|
+| Bambu Lab X2D | `tiles/edge/edge_bambu_x2d.3mf` (two pieces, settings embedded) |
+| Anycubic Kobra S1 | `tiles/edge/edge_anycubic_kobra_s1.3mf` (two pieces, settings embedded) |
+| Bambu Lab P1S and any other printer | `tiles/edge/edge_x2.stl` (two pieces) or `edge.stl` (one piece): import, 0.2 mm layers, PLA, the printer's standard profile, no supports |
+
+The corner where two borders meet (96 x 96 mm) has no piece yet.
+
 ## Documentation
 
 - [docs/printing.md](docs/printing.md): printing on the Bambu Lab X2D
@@ -58,6 +78,7 @@ Two tiles need attention when loading the filaments (ADR 0013):
 | `scad/patterns.scad` | pattern library |
 | `scad/lib/` | outline, turtle and stroke, tile parts |
 | `scad/overview.scad` | all tiles side by side |
+| `scad/edge_tile.scad` | border piece for the outside of a course |
 | `scripts/export.sh` | export STLs, PNGs, overview with the OpenSCAD CLI |
 | `scripts/make_3mf.py` | print-ready 3MF per tile and printer |
 | `scripts/check_tiles.py` | checks against spec, reference, design rules, fit |

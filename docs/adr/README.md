@@ -19,3 +19,4 @@ Format: Context, Decision, Consequences, Status. Numbered in order of creation.
 | [0013](0013-new-tiles-marker-part-inverse-colours.md) | Nine new tiles, a marker part for a third colour, inverse colours |
 | [0014](0014-kobra-s1-thick-internal-bridges.md) | Kobra S1: thick internal bridges over the sparse infill |
 | [0015](0015-kobra-s1-five-top-shell-layers.md) | Kobra S1: five top shell layers |
+| [0016](0016-border-piece.md) | Border piece: half a tile, one colour, sloping outer edge |
