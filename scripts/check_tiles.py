@@ -65,6 +65,10 @@ TOL_MM = 0.05
 SIZE_MM = 218.88
 PLAY_MM = 0.48
 QS = 90   # quad segments -> 360 segments per circle
+# Border piece (scad/edge_tile.scad, ADR 0016)
+EDGE_RAMP_MM = 28.8   # length of the slope, from the outer edge
+EDGE_LAYERS = 2       # thickness of the outer edge in layers
+BED_MM = 250.0        # smallest supported bed (Kobra S1): two pieces must fit
 
 
 def stadium(p0, p1, r):
@@ -200,6 +204,51 @@ def fit_test(outline_mm):
             res["overlap_mm2"] = max(res["overlap_mm2"], outline_mm.intersection(other).area)
             res["play_mm"] = min(res["play_mm"], outline_mm.distance(other))
     return res
+
+
+# --- Border piece ----------------------------------------------------------
+def check_edge(d: Path, layer_h, plate_layers, spec):
+    """Border piece: the half of a tile below y = 0, sloping down to the outer edge
+    at y = 0. Checked against the tile specification, for fit and for the slope."""
+    errs = []
+    m = load(d / "edge.stl")
+    plate, edge_t = plate_layers * layer_h, EDGE_LAYERS * layer_h
+    z0, z1 = float(m.bounds[0][2]), float(m.bounds[1][2])
+    if not m.is_watertight:
+        errs.append("edge.stl is not watertight")
+    if abs(z0) > 1e-3 or abs(z1 - plate) > 1e-3:
+        errs.append(f"z {z0:.3f}..{z1:.3f}, expected 0..{plate:.2f}")
+    fp = footprint(m, edge_t / 2)           # below the outer edge thickness: the whole outline
+    half = spec.intersection(box(-1e3, -1e3, 1e3, 0))
+    outside = fp.difference(half).area      # nothing may reach beyond half a tile
+    missing = half.difference(fp).area      # only the two rounded outer corners
+    corners = 2 * (1 - math.pi / 4) * (CORNER_R * SCALE_XY) ** 2
+    if outside > 1e-2:
+        errs.append(f"outline reaches {outside:.3f} mm^2 beyond half a tile")
+    if abs(missing - corners) > 0.05:
+        errs.append(f"outline misses {missing:.3f} mm^2 of half a tile, expected {corners:.3f} (outer corners)")
+    pitch = PITCH * SCALE_XY
+    others = [affinity.translate(spec, 0, -pitch), affinity.translate(fp, pitch, 0), affinity.translate(fp, -pitch, 0)]
+    overlap = max(fp.intersection(o).area for o in others)
+    play = min(fp.distance(o) for o in others)
+    if overlap > 1e-3 or abs(play - PLAY_MM) > 0.01:
+        errs.append(f"fit to tile / next border piece: overlap {overlap:.4f} mm^2, play {play:.3f} mm")
+    # slope: full thickness up to EDGE_RAMP_MM before the outer edge, then straight down to edge_t
+    y_top = footprint(m, plate - 1e-3).bounds[3]
+    z_mid = (plate + edge_t) / 2
+    y_mid = footprint(m, z_mid).bounds[3]
+    if abs(y_top + EDGE_RAMP_MM) > 0.05 or abs(y_mid + EDGE_RAMP_MM / 2) > 0.05 or abs(fp.bounds[3]) > 0.05:
+        errs.append(f"slope: full thickness ends at y = {y_top:.2f}, half height at {y_mid:.2f}, outer edge at "
+                    f"{fp.bounds[3]:.2f}; expected {-EDGE_RAMP_MM:.2f}, {-EDGE_RAMP_MM / 2:.2f}, 0.00")
+    pair = load(d / "edge_x2.stl")
+    bodies = pair.split(only_watertight=False)
+    size = pair.bounds[1] - pair.bounds[0]
+    if len(bodies) != 2 or max(size[:2]) > BED_MM:
+        errs.append(f"edge_x2.stl: {len(bodies)} bodies, {size[0]:.1f} x {size[1]:.1f} mm, expected 2 on a {BED_MM:g} mm bed")
+    return dict(name="edge", status="FAIL" if errs else "PASS", errors=errs,
+                size_mm=[round(float(v), 2) for v in (m.bounds[1] - m.bounds[0])],
+                pair_mm=[round(float(v), 2) for v in size], play_mm=round(float(play), 4),
+                ramp_mm=round(float(-y_top), 3), edge_mm=round(edge_t, 3))
 
 
 # --- Per tile --------------------------------------------------------------
@@ -366,12 +415,23 @@ def main(argv=None):
     if args.tab_grow:
         fit_ok = all(f["overlap_mm2"] < 1e-3 for f in (fit, fit_real))
 
+    edge = None
+    if (out / "edge" / "edge.stl").exists():
+        edge = check_edge(out / "edge", lh, pl, spec_outline(0.0) if not args.tab_grow else spec)
+        print(f"edge (border piece) {edge['status']}: {edge['size_mm'][0]} x {edge['size_mm'][1]} x {edge['size_mm'][2]} mm, "
+              f"slope {edge['ramp_mm']} mm down to {edge['edge_mm']} mm, play {edge['play_mm']} mm, "
+              f"two per plate {edge['pair_mm'][0]} x {edge['pair_mm'][1]} mm")
+        for e in edge["errors"]:
+            print(f"    ERROR {e}")
+        results.append(edge)
+
     failed = [r["name"] for r in results if r["status"] == "FAIL"]
     report = dict(layer_height=lh, plate_layers=pl, inlay_layers=args.inlay_layers,
                   raised_layers=args.raised_layers, reference=str(ref), tolerance_mm=TOL_MM, tiles=results,
                   fit=dict(spec=fit, exported=fit_real, ok=fit_ok))
     (out / "check_report.json").write_text(json.dumps(report, indent=1))
-    print(f"{len(results) - len(failed)}/{len(results)} tiles pass" + ("" if fit_ok else ", FIT FAILED"))
+    print(f"{len(results) - len(failed)}/{len(results)} tiles pass" + (" (incl. the border piece)" if edge else "")
+          + ("" if fit_ok else ", FIT FAILED"))
     return 0 if not failed and fit_ok else 1
 
 

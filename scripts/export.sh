@@ -6,6 +6,8 @@
 # Per pattern: OUTDIR/<name>/<name>_base.stl, <name>_line.stl, <name>.png,
 # and <name>_marker.stl for patterns with marker fields (e.g. crossing_marker)
 # plus OUTDIR/overview.png. Default OUTDIR is out/ (not tracked by git).
+# Without a pattern list (or with "edge" in it) also the border piece:
+# OUTDIR/edge/edge.stl (one piece), edge_x2.stl (two laid out for one plate), edge.png.
 # Extra OpenSCAD parameters can be passed via OPENSCAD_ARGS, e.g.
 #   OPENSCAD_ARGS="-D tab_grow=0.1" scripts/export.sh
 #   OPENSCAD_ARGS="-D line_inlay_layers=0 -D line_raised_layers=2" scripts/export.sh   (line on top)
@@ -14,16 +16,20 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SCAD="$ROOT/scad/line_follower_tile.scad"
+EDGE_SCAD="$ROOT/scad/edge_tile.scad"
 OUT="$ROOT/out"
 PNG=1
 PATTERNS=()
+EDGE=0
+EXPLICIT=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -o) OUT="$2"; shift 2 ;;
     --no-png) PNG=0; shift ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
-    *) PATTERNS+=("$1"); shift ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    edge) EDGE=1; EXPLICIT=1; shift ;;
+    *) PATTERNS+=("$1"); EXPLICIT=1; shift ;;
   esac
 done
 
@@ -46,7 +52,8 @@ fi
 CAM=(--projection=ortho --camera=0,0,0,0,0,0,0 --viewall --autocenter --colorscheme=Tomorrow)
 EXTRA=(${OPENSCAD_ARGS:-})
 
-if [[ ${#PATTERNS[@]} -eq 0 ]]; then
+if [[ $EXPLICIT -eq 0 ]]; then
+  EDGE=1
   tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
   "$OPENSCAD" -D 'part="list"' -o "$tmp/list.echo" "$SCAD" 2>/dev/null
   while read -r name; do PATTERNS+=("$name"); done < <(sed -n 's/^ECHO: "PATTERN \([a-z0-9_]*\) |.*/\1/p' "$tmp/list.echo")
@@ -55,7 +62,7 @@ fi
 echo "OpenSCAD: $("$OPENSCAD" --version 2>&1 | head -1)  ${BACKEND[*]:-}  ${EXTRA[*]:-}  out=$OUT"
 start=$(date +%s)
 mkdir -p "$OUT"
-for name in "${PATTERNS[@]}"; do
+for name in ${PATTERNS[@]+"${PATTERNS[@]}"}; do
   d="$OUT/$name"; mkdir -p "$d"
   common=(${BACKEND[@]+"${BACKEND[@]}"} -D "pattern=\"$name\"" ${EXTRA[@]+"${EXTRA[@]}"})
   parts=(base line)
@@ -75,7 +82,22 @@ for name in "${PATTERNS[@]}"; do
   grep -h "WARNING" "$d"/*.log || true
   echo "  $name"
 done
-if [[ $PNG -eq 1 ]]; then
+# Border piece (scad/edge_tile.scad): one piece, and two laid out for one plate.
+if [[ $EDGE -eq 1 ]]; then
+  d="$OUT/edge"; mkdir -p "$d"
+  ecommon=(${BACKEND[@]+"${BACKEND[@]}"} ${EXTRA[@]+"${EXTRA[@]}"})
+  for pair in "single edge" "pair edge_x2"; do
+    set -- $pair
+    "$OPENSCAD" "${ecommon[@]}" -D "part=\"$1\"" --export-format=binstl \
+      -o "$d/$2.stl" "$EDGE_SCAD" 2>"$d/$2.log" || { cat "$d/$2.log" >&2; exit 1; }
+  done
+  if [[ $PNG -eq 1 ]]; then
+    ${PNGRUN[@]+"${PNGRUN[@]}"} "$OPENSCAD" "${ecommon[@]}" -D 'part="single"' "${CAM[@]}" --imgsize=800,500 \
+      -o "$d/edge.png" "$EDGE_SCAD" 2>/dev/null
+  fi
+  echo "  edge (border piece)"
+fi
+if [[ $PNG -eq 1 && $EXPLICIT -eq 0 ]]; then
   ${PNGRUN[@]+"${PNGRUN[@]}"} "$OPENSCAD" ${BACKEND[@]+"${BACKEND[@]}"} "${CAM[@]}" --imgsize=1600,2800 \
     -o "$OUT/overview.png" "$ROOT/scad/overview.scad" 2>/dev/null
 fi
