@@ -8,7 +8,8 @@
 # plus OUTDIR/overview.png. Default OUTDIR is out/ (not tracked by git).
 # Without a pattern list (or with "edge" in it) also the border and corner pieces:
 # OUTDIR/edge/edge.stl (one piece), edge_x2.stl (two laid out for one plate), edge.png,
-# OUTDIR/edge_corner/edge_corner.stl, edge_corner_x4.stl (four for one plate), edge_corner.png.
+# OUTDIR/edge_corner/edge_corner.stl, edge_corner_x4.stl (four for one plate), edge_corner.png,
+# and the blank tile without a line: OUTDIR/blank/blank.stl, blank.png.
 # Extra OpenSCAD parameters can be passed via OPENSCAD_ARGS, e.g.
 #   OPENSCAD_ARGS="-D tab_grow=0.1" scripts/export.sh
 #   OPENSCAD_ARGS="-D line_inlay_layers=0 -D line_raised_layers=2" scripts/export.sh   (line on top)
@@ -28,7 +29,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     -o) OUT="$2"; shift 2 ;;
     --no-png) PNG=0; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     edge) EDGE=1; EXPLICIT=1; shift ;;
     *) PATTERNS+=("$1"); EXPLICIT=1; shift ;;
   esac
@@ -83,11 +84,13 @@ for name in ${PATTERNS[@]+"${PATTERNS[@]}"}; do
   grep -h "WARNING" "$d"/*.log || true
   echo "  $name"
 done
-# Border and corner pieces (scad/edge_tile.scad): one piece each, and the plate layouts
-# (two border pieces, four corner pieces). Fields: part, folder, file, PNG size.
+# One-colour pieces (scad/edge_tile.scad): border and corner piece, one piece each and the
+# plate layouts (two border pieces, four corner pieces), and the blank tile.
+# Fields: part, folder, file, PNG size.
 if [[ $EDGE -eq 1 ]]; then
   ecommon=(${BACKEND[@]+"${BACKEND[@]}"} ${EXTRA[@]+"${EXTRA[@]}"})
-  for spec in "single edge edge 800,500" "pair edge edge_x2 -" "corner edge_corner edge_corner 600,600" "corner_x4 edge_corner edge_corner_x4 -"; do
+  for spec in "single edge edge 800,500" "pair edge edge_x2 -" "corner edge_corner edge_corner 600,600" "corner_x4 edge_corner edge_corner_x4 -" \
+              "blank blank blank 800,800"; do
     set -- $spec
     d="$OUT/$2"; mkdir -p "$d"
     "$OPENSCAD" "${ecommon[@]}" -D "part=\"$1\"" --export-format=binstl \
@@ -97,7 +100,7 @@ if [[ $EDGE -eq 1 ]]; then
         -o "$d/$3.png" "$EDGE_SCAD" 2>/dev/null
     fi
   done
-  echo "  edge, edge_corner (border and corner piece)"
+  echo "  edge, edge_corner, blank (border piece, corner piece, blank tile)"
 fi
 if [[ $PNG -eq 1 && $EXPLICIT -eq 0 ]]; then
   ${PNGRUN[@]+"${PNGRUN[@]}"} "$OPENSCAD" ${BACKEND[@]+"${BACKEND[@]}"} "${CAM[@]}" --imgsize=1600,2800 \

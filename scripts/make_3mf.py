@@ -13,8 +13,9 @@ Each file holds:
     "line" on filament 2 (black), centred on plate 1
     (geometry written by write_3mf() from reference/python/linetiles.py);
     the one-colour border and corner pieces (PLAIN): "edge" with two pieces
-    "edge_1", "edge_2", "edge_corner" with four pieces "edge_corner_1" .. "edge_corner_4", all
-    on filament 1, no custom filament order
+    "edge_1", "edge_2", "edge_corner" with four pieces "edge_corner_1" .. "edge_corner_4",
+    "blank" (a tile without a line) with the single part "blank"; all on filament 1,
+    no custom filament order
   * Metadata/project_settings.config: printer, process and filaments of the
     printer (profiles/*.project_settings.json, built from the slicer's system
     profiles by scripts/make_print_profile.py (X2D) and
@@ -79,15 +80,22 @@ OTHER_LAYERS_SEQUENCE_3F_NUMS = 2
 INVERSE = {"curve_inverse"}
 COLOURS = {"normal": ["#FFFFFF", "#000000"], "inverse": ["#000000", "#FFFFFF"],
            "marker": ["#FFFFFF", "#000000", "#00AE42"]}
-# One-colour pieces without a line (border piece ADR 0016, corner piece ADR 0017), name ->
-# pieces per plate: OUT/<name>/<name>_x<n>.stl holds n pieces laid out for one plate; they
-# become the parts <name>_1 .. <name>_<n>, all on filament 1. The printer's 2-filament
-# profile is used; filament 2 stays unused.
-PLAIN = {"edge": 2, "edge_corner": 4}   # "corner" is a tile pattern
+# One-colour pieces without a line (border piece ADR 0016, corner piece ADR 0017, blank
+# tile ADR 0018), name -> pieces per plate: OUT/<name>/<name>_x<n>.stl holds n pieces laid
+# out for one plate; they become the parts <name>_1 .. <name>_<n>, all on filament 1.
+# With one piece per plate the file is OUT/<name>/<name>.stl and the part is <name>.
+# The printer's 2-filament profile is used; filament 2 stays unused.
+PLAIN = {"edge": 2, "edge_corner": 4, "blank": 1}   # "corner" is a tile pattern
+SLOPED = {"edge", "edge_corner"}                    # pieces with a sloping outer edge
 
 
 def plain_stl(d: Path, name: str):
-    return d / f"{name}_x{PLAIN[name]}.stl"
+    return d / (f"{name}.stl" if PLAIN[name] == 1 else f"{name}_x{PLAIN[name]}.stl")
+
+
+def plain_parts(name: str):
+    n = PLAIN[name]
+    return [(name, 1)] if n == 1 else [(f"{name}_{i}", 1) for i in range(1, n + 1)]
 
 
 def is_tile_dir(p: Path):
@@ -98,7 +106,7 @@ def is_tile_dir(p: Path):
 def tile_kind(d: Path, name: str):
     """Parts, filament colours and plate filament order of a tile."""
     if name in PLAIN:   # no colour change: the plate keeps the default filament order
-        return dict(kind="plain", parts=[(f"{name}_{i}", 1) for i in range(1, PLAIN[name] + 1)], nfil=2,
+        return dict(kind="plain", parts=plain_parts(name), nfil=2, sloped=name in SLOPED,
                     colours=COLOURS["normal"], seq=None, seq_nums=None)
     if (d / f"{name}_marker.stl").exists():
         return dict(kind="marker", parts=[("base", 1), ("line", 2), ("marker", 3)], nfil=3,
@@ -203,15 +211,33 @@ def _add_parts(model: bytes, objects: bytes, extra_meshes, mesh_xml):
     return model, objects
 
 
+def _drop_second_part(model: bytes, objects: bytes):
+    """Reduce the two-part 3MF written by linetiles.write_3mf to its first part: remove
+    mesh object 2 and its component; the assembly object moves from id 3 to id 2."""
+    start = objects.index(b'  <object id="2" ')
+    end = objects.index(b"  </object>\n", start) + len(b"  </object>\n")
+    objects = objects[:start] + objects[end:]
+    comp = re.search(rb'    <component p:path="/3D/Objects/object_1.model" objectid="2"[^\n]*\n', model).group(0)
+    model = model.replace(comp, b"", 1)
+    model = model.replace(b'<object id="3" ', b'<object id="2" ', 1)
+    model = re.sub(rb'<item objectid="3" ', b'<item objectid="2" ', model, count=1)
+    return model, objects
+
+
 def write_project_3mf(ref, path, name, part_meshes, cfg, printer, tile):
     version = printer["app_version"] or cfg["version"]
-    base, line = part_meshes[0][2], part_meshes[1][2]
+    single = len(part_meshes) == 1
+    base = part_meshes[0][2]
+    line = base if single else part_meshes[1][2]   # placeholder, dropped again below
     extra = [m for _, _, m in part_meshes[2:]]
     with tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / "raw.3mf"
         ref.write_3mf(str(raw), name, base, line, plate_center=printer["centre"])
         with zipfile.ZipFile(raw) as zin, zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zout:
             files = {i.filename: zin.read(i.filename) for i in zin.infolist()}
+            if single:
+                files["3D/3dmodel.model"], files["3D/Objects/object_1.model"] = _drop_second_part(
+                    files["3D/3dmodel.model"], files["3D/Objects/object_1.model"])
             if extra:
                 files["3D/3dmodel.model"], files["3D/Objects/object_1.model"] = _add_parts(
                     files["3D/3dmodel.model"], files["3D/Objects/object_1.model"], extra, ref._mesh_xml)
