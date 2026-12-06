@@ -240,15 +240,74 @@ def check_edge(d: Path, layer_h, plate_layers, spec):
     if abs(y_top + EDGE_RAMP_MM) > 0.05 or abs(y_mid + EDGE_RAMP_MM / 2) > 0.05 or abs(fp.bounds[3]) > 0.05:
         errs.append(f"slope: full thickness ends at y = {y_top:.2f}, half height at {y_mid:.2f}, outer edge at "
                     f"{fp.bounds[3]:.2f}; expected {-EDGE_RAMP_MM:.2f}, {-EDGE_RAMP_MM / 2:.2f}, 0.00")
-    pair = load(d / "edge_x2.stl")
-    bodies = pair.split(only_watertight=False)
-    size = pair.bounds[1] - pair.bounds[0]
-    if len(bodies) != 2 or max(size[:2]) > BED_MM:
-        errs.append(f"edge_x2.stl: {len(bodies)} bodies, {size[0]:.1f} x {size[1]:.1f} mm, expected 2 on a {BED_MM:g} mm bed")
+    size = plate_layout(d / "edge_x2.stl", 2, errs)
     return dict(name="edge", status="FAIL" if errs else "PASS", errors=errs,
                 size_mm=[round(float(v), 2) for v in (m.bounds[1] - m.bounds[0])],
                 pair_mm=[round(float(v), 2) for v in size], play_mm=round(float(play), 4),
-                ramp_mm=round(float(-y_top), 3), edge_mm=round(edge_t, 3))
+                ramp_mm=round(float(-y_top), 3), edge_mm=round(edge_t, 3)), fp
+
+
+def plate_layout(path: Path, n: int, errs):
+    """A plate layout STL holds n separate pieces and fits the smallest supported bed."""
+    mesh = load(path)
+    bodies = mesh.split(only_watertight=False)
+    size = mesh.bounds[1] - mesh.bounds[0]
+    if len(bodies) != n or max(size[:2]) > BED_MM:
+        errs.append(f"{path.name}: {len(bodies)} bodies, {size[0]:.1f} x {size[1]:.1f} mm, expected {n} on a {BED_MM:g} mm bed")
+    return size
+
+
+def check_corner(d: Path, layer_h, plate_layers, spec, edge_fp):
+    """Corner piece: the quarter of a tile with x <= 0 and y <= 0, sloping down to both
+    outer edges. In its own coordinates the border pieces it joins are the border piece
+    one grid step to the west, and the border piece turned by -90 degrees one step to the
+    south; the corner tile of the course lies diagonally at (-pitch, -pitch)."""
+    errs = []
+    m = load(d / "edge_corner.stl")
+    plate, edge_t = plate_layers * layer_h, EDGE_LAYERS * layer_h
+    z0, z1 = float(m.bounds[0][2]), float(m.bounds[1][2])
+    if not m.is_watertight:
+        errs.append("edge_corner.stl is not watertight")
+    if abs(z0) > 1e-3 or abs(z1 - plate) > 1e-3:
+        errs.append(f"z {z0:.3f}..{z1:.3f}, expected 0..{plate:.2f}")
+    fp = footprint(m, edge_t / 2)
+    quarter = spec.intersection(box(-1e3, -1e3, 0, 0))
+    outside = fp.difference(quarter).area
+    # only three rounded corners: the outer corner and the two at the ends of the outer
+    # edges, rounded like the outer corners of the border pieces they continue
+    missing = quarter.difference(fp).area
+    corner = 3 * (1 - math.pi / 4) * (CORNER_R * SCALE_XY) ** 2
+    if outside > 1e-2:
+        errs.append(f"outline reaches {outside:.3f} mm^2 beyond a quarter tile")
+    if abs(missing - corner) > 0.05:
+        errs.append(f"outline misses {missing:.3f} mm^2 of a quarter tile, expected {corner:.3f} (three rounded corners)")
+    pitch = PITCH * SCALE_XY
+    others = [affinity.translate(edge_fp, -pitch, 0),
+              affinity.translate(affinity.rotate(edge_fp, -90, origin=(0, 0)), 0, -pitch),
+              affinity.translate(spec, -pitch, -pitch)]
+    overlap = max(fp.intersection(o).area for o in others)
+    play = min(fp.distance(o) for o in others[:2])
+    if overlap > 1e-3 or abs(play - PLAY_MM) > 0.01:
+        errs.append(f"fit to the two border pieces: overlap {overlap:.4f} mm^2, play {play:.3f} mm")
+    # the connectors must really interlock: pulled 3 mm away from a border piece (east from
+    # the one in the west, north from the one in the south), the corner must collide with it
+    locked = [affinity.translate(fp, 3, 0).intersection(others[0]).area,
+              affinity.translate(fp, 0, 3).intersection(others[1]).area]
+    if min(locked) < 5:
+        errs.append(f"corner does not interlock with both border pieces (collision areas {locked} mm^2)")
+    top = footprint(m, plate - 1e-3).bounds
+    mid = footprint(m, (plate + edge_t) / 2).bounds
+    want = (-EDGE_RAMP_MM, -EDGE_RAMP_MM / 2)
+    got = (top[2], top[3], mid[2], mid[3])
+    if (max(abs(top[2] - want[0]), abs(top[3] - want[0]), abs(mid[2] - want[1]), abs(mid[3] - want[1])) > 0.05
+            or abs(fp.bounds[2]) > 0.05 or abs(fp.bounds[3]) > 0.05):
+        errs.append(f"slopes: full thickness ends at x, y = {got[0]:.2f}, {got[1]:.2f}, half height at "
+                    f"{got[2]:.2f}, {got[3]:.2f}; expected {want[0]:.2f} and {want[1]:.2f}")
+    size = plate_layout(d / "edge_corner_x4.stl", 4, errs)
+    return dict(name="edge_corner", status="FAIL" if errs else "PASS", errors=errs,
+                size_mm=[round(float(v), 2) for v in (m.bounds[1] - m.bounds[0])],
+                pair_mm=[round(float(v), 2) for v in size], play_mm=round(float(play), 4),
+                ramp_mm=round(float(-top[3]), 3), edge_mm=round(edge_t, 3))
 
 
 # --- Per tile --------------------------------------------------------------
@@ -417,20 +476,24 @@ def main(argv=None):
 
     edge = None
     if (out / "edge" / "edge.stl").exists():
-        edge = check_edge(out / "edge", lh, pl, spec_outline(0.0) if not args.tab_grow else spec)
-        print(f"edge (border piece) {edge['status']}: {edge['size_mm'][0]} x {edge['size_mm'][1]} x {edge['size_mm'][2]} mm, "
-              f"slope {edge['ramp_mm']} mm down to {edge['edge_mm']} mm, play {edge['play_mm']} mm, "
-              f"two per plate {edge['pair_mm'][0]} x {edge['pair_mm'][1]} mm")
-        for e in edge["errors"]:
-            print(f"    ERROR {e}")
-        results.append(edge)
+        edge, edge_fp = check_edge(out / "edge", lh, pl, spec)
+        pieces = [(edge, "edge (border piece)", "two")]
+        if (out / "edge_corner" / "edge_corner.stl").exists():
+            pieces.append((check_corner(out / "edge_corner", lh, pl, spec, edge_fp), "edge_corner (corner piece)", "four"))
+        for r, label, count in pieces:
+            print(f"{label} {r['status']}: {r['size_mm'][0]} x {r['size_mm'][1]} x {r['size_mm'][2]} mm, "
+                  f"slope {r['ramp_mm']} mm down to {r['edge_mm']} mm, play {r['play_mm']} mm, "
+                  f"{count} per plate {r['pair_mm'][0]} x {r['pair_mm'][1]} mm")
+            for e in r["errors"]:
+                print(f"    ERROR {e}")
+            results.append(r)
 
     failed = [r["name"] for r in results if r["status"] == "FAIL"]
     report = dict(layer_height=lh, plate_layers=pl, inlay_layers=args.inlay_layers,
                   raised_layers=args.raised_layers, reference=str(ref), tolerance_mm=TOL_MM, tiles=results,
                   fit=dict(spec=fit, exported=fit_real, ok=fit_ok))
     (out / "check_report.json").write_text(json.dumps(report, indent=1))
-    print(f"{len(results) - len(failed)}/{len(results)} tiles pass" + (" (incl. the border piece)" if edge else "")
+    print(f"{len(results) - len(failed)}/{len(results)} tiles pass" + (" (incl. border and corner piece)" if edge else "")
           + ("" if fit_ok else ", FIT FAILED"))
     return 0 if not failed and fit_ok else 1
 

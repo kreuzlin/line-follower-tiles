@@ -12,8 +12,9 @@ Each file holds:
   * one object "<name>" with two parts: "base" on filament 1 (white) and
     "line" on filament 2 (black), centred on plate 1
     (geometry written by write_3mf() from reference/python/linetiles.py);
-    the one-colour border piece "edge" (PLAIN): two pieces "edge_1", "edge_2",
-    both on filament 1, no custom filament order
+    the one-colour border and corner pieces (PLAIN): "edge" with two pieces
+    "edge_1", "edge_2", "edge_corner" with four pieces "edge_corner_1" .. "edge_corner_4", all
+    on filament 1, no custom filament order
   * Metadata/project_settings.config: printer, process and filaments of the
     printer (profiles/*.project_settings.json, built from the slicer's system
     profiles by scripts/make_print_profile.py (X2D) and
@@ -78,21 +79,26 @@ OTHER_LAYERS_SEQUENCE_3F_NUMS = 2
 INVERSE = {"curve_inverse"}
 COLOURS = {"normal": ["#FFFFFF", "#000000"], "inverse": ["#000000", "#FFFFFF"],
            "marker": ["#FFFFFF", "#000000", "#00AE42"]}
-# One-colour pieces without a line (border piece, ADR 0016): OUT/<name>/<name>_x2.stl holds
-# two pieces laid out for one plate; they become the parts <name>_1 and <name>_2, both on
-# filament 1. The printer's 2-filament profile is used; filament 2 stays unused.
-PLAIN = {"edge"}
+# One-colour pieces without a line (border piece ADR 0016, corner piece ADR 0017), name ->
+# pieces per plate: OUT/<name>/<name>_x<n>.stl holds n pieces laid out for one plate; they
+# become the parts <name>_1 .. <name>_<n>, all on filament 1. The printer's 2-filament
+# profile is used; filament 2 stays unused.
+PLAIN = {"edge": 2, "edge_corner": 4}   # "corner" is a tile pattern
+
+
+def plain_stl(d: Path, name: str):
+    return d / f"{name}_x{PLAIN[name]}.stl"
 
 
 def is_tile_dir(p: Path):
     """A folder with the STLs of a tile or of a one-colour piece."""
-    return (p / f"{p.name}_base.stl").exists() or (p.name in PLAIN and (p / f"{p.name}_x2.stl").exists())
+    return (p / f"{p.name}_base.stl").exists() or (p.name in PLAIN and plain_stl(p, p.name).exists())
 
 
 def tile_kind(d: Path, name: str):
     """Parts, filament colours and plate filament order of a tile."""
     if name in PLAIN:   # no colour change: the plate keeps the default filament order
-        return dict(kind="plain", parts=[(f"{name}_1", 1), (f"{name}_2", 1)], nfil=2,
+        return dict(kind="plain", parts=[(f"{name}_{i}", 1) for i in range(1, PLAIN[name] + 1)], nfil=2,
                     colours=COLOURS["normal"], seq=None, seq_nums=None)
     if (d / f"{name}_marker.stl").exists():
         return dict(kind="marker", parts=[("base", 1), ("line", 2), ("marker", 3)], nfil=3,
@@ -226,12 +232,14 @@ def load_parts(d: Path, name: str, tile):
     """[(part name, extruder, mesh)] of a tile, in object id order."""
     if tile["kind"] != "plain":
         return [(pn, ext, trimesh.load(d / f"{name}_{pn}.stl", force="mesh")) for pn, ext in tile["parts"]]
-    # the two pieces of <name>_x2.stl, front piece first, centred on the origin like a tile
-    pair = trimesh.load(d / f"{name}_x2.stl", force="mesh")
+    # the pieces of <name>_x<n>.stl, front row first and left to right, centred on the
+    # origin like a tile
+    pair = trimesh.load(plain_stl(d, name), force="mesh")
     pair.merge_vertices()
-    bodies = sorted(pair.split(only_watertight=False), key=lambda b: b.bounds[0][1])
+    bodies = sorted(pair.split(only_watertight=False),
+                    key=lambda b: (round(float(b.bounds[0][1]), 1), round(float(b.bounds[0][0]), 1)))
     if len(bodies) != len(tile["parts"]):
-        raise SystemExit(f"{name}_x2.stl: {len(bodies)} bodies, expected {len(tile['parts'])}")
+        raise SystemExit(f"{plain_stl(d, name).name}: {len(bodies)} bodies, expected {len(tile['parts'])}")
     centre = (pair.bounds[0] + pair.bounds[1]) / 2
     for b in bodies:
         b.apply_translation([-centre[0], -centre[1], 0])

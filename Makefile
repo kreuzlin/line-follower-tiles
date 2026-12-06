@@ -38,6 +38,7 @@ publish: check check3mf
 	for d in $(OUT)/*/; do n=$$(basename $$d); [ -f $$d/$${n}_base.stl ] || continue; \
 	  mkdir -p tiles/$$n; cp $$d/$${n}_base.stl $$d/$${n}_line.stl $$d/$${n}_*.3mf $$d/$$n.png tiles/$$n/; done
 	mkdir -p tiles/edge; cp $(OUT)/edge/edge.stl $(OUT)/edge/edge_x2.stl $(OUT)/edge/edge_*.3mf $(OUT)/edge/edge.png tiles/edge/
+	mkdir -p tiles/edge_corner; cp $(OUT)/edge_corner/edge_corner.stl $(OUT)/edge_corner/edge_corner_x4.stl $(OUT)/edge_corner/edge_corner_*.3mf $(OUT)/edge_corner/edge_corner.png tiles/edge_corner/
 	@echo "tiles/ updated"
 
 raised:

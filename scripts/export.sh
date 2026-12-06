@@ -6,8 +6,9 @@
 # Per pattern: OUTDIR/<name>/<name>_base.stl, <name>_line.stl, <name>.png,
 # and <name>_marker.stl for patterns with marker fields (e.g. crossing_marker)
 # plus OUTDIR/overview.png. Default OUTDIR is out/ (not tracked by git).
-# Without a pattern list (or with "edge" in it) also the border piece:
-# OUTDIR/edge/edge.stl (one piece), edge_x2.stl (two laid out for one plate), edge.png.
+# Without a pattern list (or with "edge" in it) also the border and corner pieces:
+# OUTDIR/edge/edge.stl (one piece), edge_x2.stl (two laid out for one plate), edge.png,
+# OUTDIR/edge_corner/edge_corner.stl, edge_corner_x4.stl (four for one plate), edge_corner.png.
 # Extra OpenSCAD parameters can be passed via OPENSCAD_ARGS, e.g.
 #   OPENSCAD_ARGS="-D tab_grow=0.1" scripts/export.sh
 #   OPENSCAD_ARGS="-D line_inlay_layers=0 -D line_raised_layers=2" scripts/export.sh   (line on top)
@@ -27,7 +28,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     -o) OUT="$2"; shift 2 ;;
     --no-png) PNG=0; shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     edge) EDGE=1; EXPLICIT=1; shift ;;
     *) PATTERNS+=("$1"); EXPLICIT=1; shift ;;
   esac
@@ -82,20 +83,21 @@ for name in ${PATTERNS[@]+"${PATTERNS[@]}"}; do
   grep -h "WARNING" "$d"/*.log || true
   echo "  $name"
 done
-# Border piece (scad/edge_tile.scad): one piece, and two laid out for one plate.
+# Border and corner pieces (scad/edge_tile.scad): one piece each, and the plate layouts
+# (two border pieces, four corner pieces). Fields: part, folder, file, PNG size.
 if [[ $EDGE -eq 1 ]]; then
-  d="$OUT/edge"; mkdir -p "$d"
   ecommon=(${BACKEND[@]+"${BACKEND[@]}"} ${EXTRA[@]+"${EXTRA[@]}"})
-  for pair in "single edge" "pair edge_x2"; do
-    set -- $pair
+  for spec in "single edge edge 800,500" "pair edge edge_x2 -" "corner edge_corner edge_corner 600,600" "corner_x4 edge_corner edge_corner_x4 -"; do
+    set -- $spec
+    d="$OUT/$2"; mkdir -p "$d"
     "$OPENSCAD" "${ecommon[@]}" -D "part=\"$1\"" --export-format=binstl \
-      -o "$d/$2.stl" "$EDGE_SCAD" 2>"$d/$2.log" || { cat "$d/$2.log" >&2; exit 1; }
+      -o "$d/$3.stl" "$EDGE_SCAD" 2>"$d/$3.log" || { cat "$d/$3.log" >&2; exit 1; }
+    if [[ $PNG -eq 1 && "$4" != "-" ]]; then
+      ${PNGRUN[@]+"${PNGRUN[@]}"} "$OPENSCAD" "${ecommon[@]}" -D "part=\"$1\"" "${CAM[@]}" --imgsize="$4" \
+        -o "$d/$3.png" "$EDGE_SCAD" 2>/dev/null
+    fi
   done
-  if [[ $PNG -eq 1 ]]; then
-    ${PNGRUN[@]+"${PNGRUN[@]}"} "$OPENSCAD" "${ecommon[@]}" -D 'part="single"' "${CAM[@]}" --imgsize=800,500 \
-      -o "$d/edge.png" "$EDGE_SCAD" 2>/dev/null
-  fi
-  echo "  edge (border piece)"
+  echo "  edge, edge_corner (border and corner piece)"
 fi
 if [[ $PNG -eq 1 && $EXPLICIT -eq 0 ]]; then
   ${PNGRUN[@]+"${PNGRUN[@]}"} "$OPENSCAD" ${BACKEND[@]+"${BACKEND[@]}"} "${CAM[@]}" --imgsize=1600,2800 \
