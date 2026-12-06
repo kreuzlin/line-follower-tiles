@@ -166,17 +166,21 @@ def check(path: Path, key: str, tile: dict, expected_cfg: dict):
         m = meshes(z)
         base, line = m.get("1"), m.get("2")
         info = {}
-        if base is None or line is None or len(m) != len(tile["parts"]):
+        want_ids = [str(i) for i in range(1, len(tile["parts"]) + 1)]
+        if sorted(m) != want_ids:
             errs.append(f"meshes {sorted(m)} found, expected {len(tile['parts'])} (1 base, 2 line, 3 marker)")
             return errs, info
         if tile["kind"] == "plain":
-            # equal one-colour pieces: plate thickness, sloping down to the outer edge
+            # equal one-colour pieces of plate thickness; border and corner pieces slope
+            # down to the outer edge, the blank tile is flat
             pieces = [m[str(i)] for i in range(1, len(tile["parts"]) + 1)]
             for i, v in enumerate(pieces, start=1):
                 if abs(v[:, 2].min()) > 1e-3 or abs(v[:, 2].max() - PLATE_LAYERS * lh) > 1e-3:
                     errs.append(f"piece {i} z {v[:, 2].min():.3f}..{v[:, 2].max():.3f}, expected 0..{PLATE_LAYERS * lh:.2f}")
-                if not np.any(np.abs(v[:, 2] - EDGE_LAYERS * lh) < 1e-3):
+                if tile["sloped"] and not np.any(np.abs(v[:, 2] - EDGE_LAYERS * lh) < 1e-3):
                     errs.append(f"piece {i} has no outer edge at {EDGE_LAYERS * lh:.2f} mm")
+                if not tile["sloped"] and np.any((np.abs(v[:, 2]) > 1e-3) & (np.abs(v[:, 2] - PLATE_LAYERS * lh) > 1e-3)):
+                    errs.append(f"piece {i} is not a flat plate (vertices between 0 and {PLATE_LAYERS * lh:.2f} mm)")
             size = [v.max(axis=0) - v.min(axis=0) for v in pieces]
             if max(np.abs(s - size[0]).max() for s in size) > 1e-3:
                 errs.append(f"the pieces differ in size: {[s.round(3).tolist() for s in size]}")

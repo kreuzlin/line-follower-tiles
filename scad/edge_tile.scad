@@ -1,4 +1,5 @@
-// edge_tile.scad - white border and corner pieces for the outside of a course.
+// edge_tile.scad - white one-colour pieces: border and corner pieces for the outside of
+// a course, and a blank tile without a line.
 //
 // Border piece: half a tile deep (half the grid pitch), one colour, no line. The long
 // side with the connectors joins a tile edge; the opposite long side slopes down to a
@@ -13,11 +14,15 @@
 //   openscad -D 'part="pair"'      -o edge_x2.stl   edge_tile.scad   (two on one plate)
 //   openscad -D 'part="corner"'    -o edge_corner.stl    edge_tile.scad
 //   openscad -D 'part="corner_x4"' -o edge_corner_x4.stl edge_tile.scad   (four on one plate)
+//
+// Blank tile: a whole tile, plate only, no line and no pocket.
+//
+//   openscad -D 'part="blank"'     -o blank.stl          edge_tile.scad
 
 /* [Edge piece] */
 // Which part to render: one border piece, two of them laid out for one print plate,
-// one corner piece, or four of them for one plate
-part = "single"; // [single, pair, corner, corner_x4]
+// one corner piece, four of them for one plate, or a blank tile
+part = "single"; // [single, pair, corner, corner_x4, blank]
 // Length of the slope, measured from the outer edge (mm). 28.8 mm = 6 tile units keeps
 // the connectors of the short sides in the full plate thickness
 ramp_length = 28.8; // [10:0.1:60]
@@ -126,4 +131,6 @@ else if (part == "corner_x4") {
         translate([i * (EDGE_DEPTH * scale_xy + pair_gap), j * (HALF * scale_xy + pair_gap), 0])
             corner_tile_3d();
 }
+else if (part == "blank")
+    linear_extrude(plate_thickness) scale([scale_xy, scale_xy]) tile_outline_2d(tab_grow / scale_xy);
 else assert(false, str("unknown part ", part));

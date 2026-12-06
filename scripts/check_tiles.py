@@ -247,6 +247,23 @@ def check_edge(d: Path, layer_h, plate_layers, spec):
                 ramp_mm=round(float(-y_top), 3), edge_mm=round(edge_t, 3)), fp
 
 
+def check_blank(d: Path, layer_h, plate_layers, spec):
+    """Blank tile: the tile outline, a flat plate without a pocket."""
+    errs = []
+    m = load(d / "blank.stl")
+    plate = plate_layers * layer_h
+    z = m.vertices[:, 2]
+    if not m.is_watertight:
+        errs.append("blank.stl is not watertight")
+    if np.any((np.abs(z) > 1e-3) & (np.abs(z - plate) > 1e-3)):
+        errs.append(f"not a flat plate: vertices between 0 and {plate:.2f} mm")
+    dev = max_deviation(footprint(m, plate / 2), spec)
+    if dev > TOL_MM:
+        errs.append(f"outline deviates {dev:.4f} mm from the specification")
+    return dict(name="blank", status="FAIL" if errs else "PASS", errors=errs,
+                size_mm=[round(float(v), 2) for v in (m.bounds[1] - m.bounds[0])], dev_spec_mm=round(float(dev), 4))
+
+
 def plate_layout(path: Path, n: int, errs):
     """A plate layout STL holds n separate pieces and fits the smallest supported bed."""
     mesh = load(path)
@@ -487,13 +504,20 @@ def main(argv=None):
             for e in r["errors"]:
                 print(f"    ERROR {e}")
             results.append(r)
+        if (out / "blank" / "blank.stl").exists():
+            r = check_blank(out / "blank", lh, pl, spec)
+            print(f"blank (tile without a line) {r['status']}: {r['size_mm'][0]} x {r['size_mm'][1]} x {r['size_mm'][2]} mm, "
+                  f"outline {r['dev_spec_mm']} mm from the specification")
+            for e in r["errors"]:
+                print(f"    ERROR {e}")
+            results.append(r)
 
     failed = [r["name"] for r in results if r["status"] == "FAIL"]
     report = dict(layer_height=lh, plate_layers=pl, inlay_layers=args.inlay_layers,
                   raised_layers=args.raised_layers, reference=str(ref), tolerance_mm=TOL_MM, tiles=results,
                   fit=dict(spec=fit, exported=fit_real, ok=fit_ok))
     (out / "check_report.json").write_text(json.dumps(report, indent=1))
-    print(f"{len(results) - len(failed)}/{len(results)} tiles pass" + (" (incl. border and corner piece)" if edge else "")
+    print(f"{len(results) - len(failed)}/{len(results)} tiles pass" + (" (incl. border piece, corner piece, blank tile)" if edge else "")
           + ("" if fit_ok else ", FIT FAILED"))
     return 0 if not failed and fit_ok else 1
 
