@@ -41,25 +41,32 @@ Two tiles need attention when loading the filaments (ADR 0013):
 - `crossing_marker` (green turn marker): a third filament, **green PLA**, for the part
   `marker`. Kobra S1 file available; the X2D file follows ([#14](https://github.com/kreuzlin/line-follower-tiles/issues/14)).
 
-## Border piece
+## Border and corner pieces
 
-![Border pieces on two tiles](docs/img/edge_piece.png)
+![Border pieces (blue) and a corner piece (orange) on two tiles](docs/img/edge_piece.png)
 
-[`tiles/edge/`](tiles/edge) holds a white border piece for the outside of a course (blue in
-the picture only to tell it apart): as long as a tile, half a tile deep (95.8 mm), 3.8 mm
-thick, and the outer 28.8 mm slope down to a 0.4 mm edge. The long side has the same
-connectors as a tile edge and fits any side of any tile; the short sides join the border
-pieces to each other. One colour, no line (ADR 0016).
+White pieces for the outside of a course, one colour, no line (coloured in the picture
+only to tell them apart):
 
-Two pieces fit on one plate (205 x 224 mm):
+- **Border piece**, [`tiles/edge/`](tiles/edge): as long as a tile, half a tile deep
+  (95.8 mm), 3.8 mm thick, the outer 28.8 mm slope down to a 0.4 mm edge. The long side
+  has the same connectors as a tile edge and fits any side of any tile; the short sides
+  join the border pieces to each other (ADR 0016).
+- **Corner piece**, [`tiles/edge_corner/`](tiles/edge_corner): 95.8 x 95.8 mm, for the square where
+  two borders meet at a corner of the course. Its tab goes into the slot at the end of one
+  border piece, its slot takes the tab at the end of the other; both outer sides slope
+  down and meet in a mitre. The same piece fits all four corners (ADR 0017).
 
-| Printer | File |
-|---|---|
-| Bambu Lab X2D | `tiles/edge/edge_bambu_x2d.3mf` (two pieces, settings embedded) |
-| Anycubic Kobra S1 | `tiles/edge/edge_anycubic_kobra_s1.3mf` (two pieces, settings embedded) |
-| Bambu Lab P1S and any other printer | `tiles/edge/edge_x2.stl` (two pieces) or `edge.stl` (one piece): import, 0.2 mm layers, PLA, the printer's standard profile, no supports |
+Two border pieces (205 x 224 mm) or four corner pieces (224 x 197 mm) fit on one plate:
 
-The corner where two borders meet (96 x 96 mm) has no piece yet.
+| Printer | Border piece | Corner piece |
+|---|---|---|
+| Bambu Lab X2D | `tiles/edge/edge_bambu_x2d.3mf` | `tiles/edge_corner/edge_corner_bambu_x2d.3mf` |
+| Anycubic Kobra S1 | `tiles/edge/edge_anycubic_kobra_s1.3mf` | `tiles/edge_corner/edge_corner_anycubic_kobra_s1.3mf` |
+| Bambu Lab P1S and any other printer | `tiles/edge/edge_x2.stl` (two), `edge.stl` (one) | `tiles/edge_corner/edge_corner_x4.stl` (four), `edge_corner.stl` (one) |
+
+The 3MFs hold the full plate with the settings embedded. For the STLs: import, 0.2 mm
+layers, PLA, the printer's standard profile, no supports.
 
 ## Documentation
 
@@ -78,7 +85,7 @@ The corner where two borders meet (96 x 96 mm) has no piece yet.
 | `scad/patterns.scad` | pattern library |
 | `scad/lib/` | outline, turtle and stroke, tile parts |
 | `scad/overview.scad` | all tiles side by side |
-| `scad/edge_tile.scad` | border piece for the outside of a course |
+| `scad/edge_tile.scad` | border and corner pieces for the outside of a course |
 | `scripts/export.sh` | export STLs, PNGs, overview with the OpenSCAD CLI |
 | `scripts/make_3mf.py` | print-ready 3MF per tile and printer |
 | `scripts/check_tiles.py` | checks against spec, reference, design rules, fit |

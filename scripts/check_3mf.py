@@ -170,17 +170,18 @@ def check(path: Path, key: str, tile: dict, expected_cfg: dict):
             errs.append(f"meshes {sorted(m)} found, expected {len(tile['parts'])} (1 base, 2 line, 3 marker)")
             return errs, info
         if tile["kind"] == "plain":
-            # two equal one-colour pieces: plate thickness, sloping down to the outer edge
-            for i, v in enumerate((base, line), start=1):
+            # equal one-colour pieces: plate thickness, sloping down to the outer edge
+            pieces = [m[str(i)] for i in range(1, len(tile["parts"]) + 1)]
+            for i, v in enumerate(pieces, start=1):
                 if abs(v[:, 2].min()) > 1e-3 or abs(v[:, 2].max() - PLATE_LAYERS * lh) > 1e-3:
                     errs.append(f"piece {i} z {v[:, 2].min():.3f}..{v[:, 2].max():.3f}, expected 0..{PLATE_LAYERS * lh:.2f}")
                 if not np.any(np.abs(v[:, 2] - EDGE_LAYERS * lh) < 1e-3):
                     errs.append(f"piece {i} has no outer edge at {EDGE_LAYERS * lh:.2f} mm")
-            size = [base.max(axis=0) - base.min(axis=0), line.max(axis=0) - line.min(axis=0)]
-            if np.abs(size[0] - size[1]).max() > 1e-3:
-                errs.append(f"the two pieces differ in size: {size[0].round(3)} / {size[1].round(3)}")
+            size = [v.max(axis=0) - v.min(axis=0) for v in pieces]
+            if max(np.abs(s - size[0]).max() for s in size) > 1e-3:
+                errs.append(f"the pieces differ in size: {[s.round(3).tolist() for s in size]}")
             info = dict(base_z=[round(float(base[:, 2].min()), 3), round(float(base[:, 2].max()), 3)],
-                        line_z="one colour", layers=f"{base[:, 2].max() / lh:g} x2")
+                        line_z="one colour", layers=f"{base[:, 2].max() / lh:g} x{len(pieces)}")
         elif n == 3:
             mz = m["3"][:, 2]
             if abs(mz.min() - line[:, 2].min()) > 1e-3 or abs(mz.max() - line[:, 2].max()) > 1e-3:

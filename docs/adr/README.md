@@ -20,3 +20,4 @@ Format: Context, Decision, Consequences, Status. Numbered in order of creation.
 | [0014](0014-kobra-s1-thick-internal-bridges.md) | Kobra S1: thick internal bridges over the sparse infill |
 | [0015](0015-kobra-s1-five-top-shell-layers.md) | Kobra S1: five top shell layers |
 | [0016](0016-border-piece.md) | Border piece: half a tile, one colour, sloping outer edge |
+| [0017](0017-corner-piece.md) | Corner piece: a quarter tile that joins two borders |

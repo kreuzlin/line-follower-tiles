@@ -1,6 +1,6 @@
 # 0016 Border piece: half a tile, one colour, sloping outer edge
 
-Status: Accepted (2026-12-04); not yet printed
+Status: Accepted (2026-12-04); printed and fitted on a Bambu Lab P1S (2026-12-06)
 
 ## Context
 A course needs a border outside the outermost tiles: white, without a line, narrower than
@@ -37,5 +37,5 @@ plate. They are one colour, so they are meant mainly for a one-colour printer
   prints `edge_x2.stl` with its standard 0.20 mm profile; a one-colour piece needs none
   of the changes the tiles need (filament order, prime tower).
 - The slope prints as 17 steps of 0.2 mm, each 1.7 mm wide.
-- Where two borders meet at a corner of the course, a 96 x 96 mm square stays open; a
-  corner piece does not exist yet.
+- Where two borders meet at a corner of the course, a 96 x 96 mm square stays open; the
+  corner piece of [ADR 0017](0017-corner-piece.md) fills it.
